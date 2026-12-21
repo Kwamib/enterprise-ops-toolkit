@@ -181,7 +181,7 @@ python control_script_driver.py patching "webserver01,PATCH_A,dbserver01,PATCH_B
 - No hardcoded credentials — all secrets loaded via environment variables or external config
 - PEM key permissions enforced (`chmod 400`)
 - SSH connection validation before file transfers
-- Database credentials managed through Oracle wallet or environment variables
+- The Bash script logs in with operating system authentication (`/ as sysdba`), so it stores no database password. For production, use an Oracle wallet with a limited backup account
 - `.env` and credential files excluded via `.gitignore`
 
 ## Tech Stack

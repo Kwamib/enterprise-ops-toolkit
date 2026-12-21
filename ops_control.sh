@@ -331,7 +331,7 @@ database_backup() {
 	# Written and read at the same absolute path, wherever the script runs from.
 	local STATUS_LOG="${SCRIPT_HOME}/check_db_status.log"
 
-	sqlplus -s "${DB_CONNECT_STRING}" > "${STATUS_LOG}" <<EOF
+	sqlplus -s / as sysdba > "${STATUS_LOG}" <<EOF
 SELECT status FROM v\$instance;
 EXIT;
 EOF
@@ -355,7 +355,7 @@ EOF
 	LOG_FILE="${LOG_DIR}/${BASENAME}.log"
 
 	cat <<EOF > "${PAR_FILE}"
-userid=${DB_CONNECT_STRING}
+userid='/ as sysdba'
 schemas=${SCHEMA}
 dumpfile=${DUMP_FILE}
 logfile=${BASENAME}.log
@@ -365,6 +365,7 @@ EOF
 	print_cyan "\n[INFO] Running database backup ... please standby!\n"
 
 	expdp parfile="${PAR_FILE}" | tee -a "${LOG_FILE}"
+	rm -f "${PAR_FILE}"
 
 	if ! grep -q "successfully completed" "${LOG_FILE}"; then
 		print_red "\n[ERROR] The ${SCHEMA} failed to backup.\n"
@@ -653,7 +654,7 @@ EOF
 
 	# Set once, as a full path, so impdp logs where the script looks afterwards.
 	cat <<EOP > "${PARAM_FILE}"
-USERID='${DB_CONNECT_STRING}'
+USERID='/ as sysdba'
 SCHEMAS=${SCHEMA}
 REMAP_SCHEMA=${SCHEMA}:${SCHEMA}_${RUNNER}_NEW
 DUMPFILE=${DUMP_FILE}
@@ -664,6 +665,7 @@ EOP
 
 	touch "${LOG_FILE}"
 	impdp parfile="${PARAM_FILE}" | tee -a "${LOG_FILE}"
+	rm -f "${PARAM_FILE}"
 
 	if grep -q "successfully completed" "${LOG_FILE}" && ! grep -q "ORA-" "${LOG_FILE}"; then
 		print_green "\n[SUCCESS] The ${SCHEMA} was imported successfully\n"
