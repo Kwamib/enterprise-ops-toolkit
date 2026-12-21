@@ -679,8 +679,25 @@ def get_yum_package_info(**kwargs):
 		return None
 
 
+def run_ssh(SERVER, command):
+	"""Run a command on SERVER over SSH. Raise an exception if it fails."""
+	if not SSH_USERNAME or not SSH_KEY_PATH:
+		raise ValueError("SSH_USERNAME and SSH_KEY_PATH must be set")
+
+	result = subprocess.run(
+		["ssh", "-i", SSH_KEY_PATH, "-o", "BatchMode=yes", "{}@{}".format(SSH_USERNAME, SERVER), command],
+		stdout=subprocess.PIPE,
+		stderr=subprocess.STDOUT,
+		universal_newlines=True
+	)
+
+	if result.returncode != 0:
+		raise Exception(result.stdout)
+
+	return result.stdout
+
 def Patch_Function_A(**kwargs):
-	"""Apply patch A to the given server (7am - 7pm, local execution)."""
+	"""Apply patch A to the given server over SSH (7am - 7pm)."""
 	logger = kwargs.get("logger")
 	SERVER = kwargs.get("SERVER")
 	RUNNER = kwargs.get("RUNNER")
@@ -691,16 +708,9 @@ def Patch_Function_A(**kwargs):
 		package_version = os.environ.get("PATCH_A_VERSION", "0:8.0.40-1.el6")
 		command = "sudo yum install {} {} -y".format(package_name, package_version)
 
-		process = os.popen(command, 'r')
-		output = process.read()
-		return_code = process.close()
-
-		if return_code:
-			logger.error("Error applying Patch A: {}".format(output))
-			raise Exception(output)
+		run_ssh(SERVER, command)
 
 		logger.success("Patch A applied successfully to: {}\n".format(SERVER))
-		package_info = get_yum_package_info(package_name=package_name)
 
 		SUBJECT = "[SUCCESS] Patch A Applied on: {} - [{}]".format(SERVER, RUNNER)
 		BODY = "\n[INFO] Patch A applied successfully to SERVER: {} by RUNNER: {}\n".format(SERVER, RUNNER)
