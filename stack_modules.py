@@ -35,7 +35,6 @@ TO_EMAIL = os.environ.get("ALERT_EMAIL", "admin@example.com")
 SMTP_FROM = os.environ.get("SMTP_FROM", "oracle@localhost")
 BASE_DIR = os.environ.get("DATAPUMP_DIR", "/backup/datapump")
 PAR_FILE_PATH = os.environ.get("PAR_FILE_PATH", os.getcwd())
-SSH_SERVER_IP = os.environ.get("SSH_SERVER_IP", "")
 SSH_USERNAME = os.environ.get("SSH_USERNAME", "")
 SSH_KEY_PATH = os.environ.get("SSH_KEY_PATH", "")
 
@@ -668,16 +667,6 @@ def database_import(**kwargs):
 # =============================================================================
 # PATCHING
 # =============================================================================
-def get_yum_package_info(**kwargs):
-	"""Retrieve information about a yum package."""
-	try:
-		package_name = kwargs.get("package_name")
-		output = os.popen("yum info {}".format(package_name)).read()
-		return output
-	except Exception as e:
-		print("Error getting package info for {}: {}".format(package_name, e))
-		return None
-
 
 def run_ssh(SERVER, command):
 	"""Run a command on SERVER over SSH. Raise an exception if it fails."""
@@ -728,51 +717,22 @@ def Patch_Function_B(**kwargs):
 	logger.info("Applying Patching to SERVER: {}, by RUNNER: {}\n".format(SERVER, RUNNER))
 
 	try:
-		server_ip = SSH_SERVER_IP
-		username = SSH_USERNAME
-		key_path = SSH_KEY_PATH
 
 		package_name = os.environ.get("PATCH_B_PACKAGE", "mysql-community-client-plugins.x86_64")
 		package_version = os.environ.get("PATCH_B_VERSION", "0:8.0.40-1.el6")
 
-		if not server_ip or not username or not key_path:
-			logger.error("Error: SSH credentials not found in environment variables.")
-			return
+		command = "sudo yum install {} {} -y".format(package_name, package_version)
 
-		# Construct the SSH command
-		ssh_command = [
-			"ssh",
-			"-i", key_path,
-			"{}@{}".format(username, server_ip),
-			"sudo yum install {} {} -y".format(package_name, package_version)
-		]
-
-		# Execute SSH command with subprocess
-		result = subprocess.run(
-			ssh_command,
-			stdout=subprocess.PIPE,
-			stderr=subprocess.PIPE,
-			universal_newlines=True,
-			check=True
-		)
-
-		output = result.stdout
-		error = result.stderr
-
-		if error:
-			logger.error("Error applying Patch B: {}".format(error))
-			raise Exception(error)
+		output = run_ssh(SERVER, command)
 
 		logger.success("Patch B applied successfully to: {}\n".format(SERVER))
-
-		package_info = get_yum_package_info(package_name=package_name)
 
 		SUBJECT = "[SUCCESS] Patch B Applied on: {} - [{}]".format(SERVER, RUNNER)
 		BODY = """
 		[INFO] Patch B applied successfully to SERVER: {} by RUNNER: {}
 
 		Patch Details:{}
-		""".format(SERVER, RUNNER, package_info).strip()
+		""".format(SERVER, RUNNER, output).strip()
 
 		stack_emails(logger=logger, TO_EMAIL=TO_EMAIL, SUBJECT=SUBJECT, BODY=BODY)
 	except Exception as e:
