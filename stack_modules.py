@@ -262,18 +262,22 @@ def backup(**kwargs):
 		else:
 			logging_func(logger=logger, log_str="You entered the wrong number of arguments or chose the wrong source", lt="ERROR")
 			log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
-			return
+			return False
 
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="COMPLETE")
+		return True
 	except FileNotFoundError as e:
 		logger.error("File not found {}\n".format(str(e)))
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+		return False
 	except PermissionError:
 		logger.error("Permission denied while accessing source or destination.\n")
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+		return False
 	except Exception as e:
 		logger.error("Backup operation failed: {}\n".format(str(e)))
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+		return False
 
 
 # =============================================================================

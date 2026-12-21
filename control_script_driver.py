@@ -100,8 +100,13 @@ if __name__ == "__main__":
 			RUNNER = sys.argv[4]
 
 			# Calling backup function
-			m.backup(logger=logger, SOURCE=SOURCE, DESTINATION=DESTINATION)
-			logger.success("Successfully copied {} to {} ".format(SOURCE, DESTINATION))
+			success = m.backup(logger=logger, SOURCE=SOURCE, DESTINATION=DESTINATION)
+
+			if success:
+				logger.success("Successfully copied {} to {} ".format(SOURCE, DESTINATION))
+			else:
+				logger.error("Backup failed {}\n".format(SOURCE))
+				sys.exit(1)
 
 	elif ACTION == "database_backup":
 		if len(sys.argv) - 1 != 4:
