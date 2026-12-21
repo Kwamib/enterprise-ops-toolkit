@@ -167,7 +167,7 @@ if __name__ == "__main__":
 			FILES_TO_COMPRESS = [FILE_PATH] if "," not in FILE_PATH else FILE_PATH.split(",")
 
 			# Calling Compression Function
-			archive_file = m.G_Zipp(FILES=FILE_PATH, RUNNER=RUNNER, DESTINATION=DESTINATION)
+			archive_file = m.G_Zipp(logger=logger, FILES=FILE_PATH, RUNNER=RUNNER, DESTINATION=DESTINATION)
 
 			if archive_file:
 				logger.success("{} has been compressed".format(FILE_PATH))
@@ -184,7 +184,7 @@ if __name__ == "__main__":
 			DESTINATION = sys.argv[4]
 
 			# Calling the Uncompress Function
-			extracted_path = m.G_Unzipp(FILE_PATH=FILE_PATH, RUNNER=RUNNER, DESTINATION=DESTINATION)
+			extracted_path = m.G_Unzipp(logger=logger, FILE_PATH=FILE_PATH, RUNNER=RUNNER, DESTINATION=DESTINATION)
 
 		if extracted_path:
 			logger.success("'{}' has been successfully extracted to '{}'\n".format(FILE_PATH, extracted_path))
