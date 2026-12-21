@@ -35,7 +35,6 @@ TO_EMAIL = os.environ.get("ALERT_EMAIL", "admin@example.com")
 SMTP_FROM = os.environ.get("SMTP_FROM", "oracle@localhost")
 BASE_DIR = os.environ.get("DATAPUMP_DIR", "/backup/datapump")
 PAR_FILE_PATH = os.environ.get("PAR_FILE_PATH", os.getcwd())
-SSH_SERVER_IP = os.environ.get("SSH_SERVER_IP", "")
 SSH_USERNAME = os.environ.get("SSH_USERNAME", "")
 SSH_KEY_PATH = os.environ.get("SSH_KEY_PATH", "")
 
@@ -668,19 +667,26 @@ def database_import(**kwargs):
 # =============================================================================
 # PATCHING
 # =============================================================================
-def get_yum_package_info(**kwargs):
-	"""Retrieve information about a yum package."""
-	try:
-		package_name = kwargs.get("package_name")
-		output = os.popen("yum info {}".format(package_name)).read()
-		return output
-	except Exception as e:
-		print("Error getting package info for {}: {}".format(package_name, e))
-		return None
 
+def run_ssh(SERVER, command):
+	"""Run a command on SERVER over SSH. Raise an exception if it fails."""
+	if not SSH_USERNAME or not SSH_KEY_PATH:
+		raise ValueError("SSH_USERNAME and SSH_KEY_PATH must be set")
+
+	result = subprocess.run(
+		["ssh", "-i", SSH_KEY_PATH, "-o", "BatchMode=yes", "{}@{}".format(SSH_USERNAME, SERVER), command],
+		stdout=subprocess.PIPE,
+		stderr=subprocess.STDOUT,
+		universal_newlines=True
+	)
+
+	if result.returncode != 0:
+		raise Exception(result.stdout)
+
+	return result.stdout
 
 def Patch_Function_A(**kwargs):
-	"""Apply patch A to the given server (7am - 7pm, local execution)."""
+	"""Apply patch A to the given server over SSH (7am - 7pm)."""
 	logger = kwargs.get("logger")
 	SERVER = kwargs.get("SERVER")
 	RUNNER = kwargs.get("RUNNER")
@@ -691,22 +697,17 @@ def Patch_Function_A(**kwargs):
 		package_version = os.environ.get("PATCH_A_VERSION", "0:8.0.40-1.el6")
 		command = "sudo yum install {} {} -y".format(package_name, package_version)
 
-		process = os.popen(command, 'r')
-		output = process.read()
-		return_code = process.close()
-
-		if return_code:
-			logger.error("Error applying Patch A: {}".format(output))
-			raise Exception(output)
+		run_ssh(SERVER, command)
 
 		logger.success("Patch A applied successfully to: {}\n".format(SERVER))
-		package_info = get_yum_package_info(package_name=package_name)
 
 		SUBJECT = "[SUCCESS] Patch A Applied on: {} - [{}]".format(SERVER, RUNNER)
 		BODY = "\n[INFO] Patch A applied successfully to SERVER: {} by RUNNER: {}\n".format(SERVER, RUNNER)
 		stack_emails(logger=logger, TO_EMAIL=TO_EMAIL, SUBJECT=SUBJECT, BODY=BODY)
+		return True
 	except Exception as e:
 		logger.error("Error applying Patch A to: {}. Error: {}".format(SERVER, e))
+		return False
 
 
 def Patch_Function_B(**kwargs):
@@ -718,59 +719,33 @@ def Patch_Function_B(**kwargs):
 	logger.info("Applying Patching to SERVER: {}, by RUNNER: {}\n".format(SERVER, RUNNER))
 
 	try:
-		server_ip = SSH_SERVER_IP
-		username = SSH_USERNAME
-		key_path = SSH_KEY_PATH
 
 		package_name = os.environ.get("PATCH_B_PACKAGE", "mysql-community-client-plugins.x86_64")
 		package_version = os.environ.get("PATCH_B_VERSION", "0:8.0.40-1.el6")
 
-		if not server_ip or not username or not key_path:
-			logger.error("Error: SSH credentials not found in environment variables.")
-			return
+		command = "sudo yum install {} {} -y".format(package_name, package_version)
 
-		# Construct the SSH command
-		ssh_command = [
-			"ssh",
-			"-i", key_path,
-			"{}@{}".format(username, server_ip),
-			"sudo yum install {} {} -y".format(package_name, package_version)
-		]
-
-		# Execute SSH command with subprocess
-		result = subprocess.run(
-			ssh_command,
-			stdout=subprocess.PIPE,
-			stderr=subprocess.PIPE,
-			universal_newlines=True,
-			check=True
-		)
-
-		output = result.stdout
-		error = result.stderr
-
-		if error:
-			logger.error("Error applying Patch B: {}".format(error))
-			raise Exception(error)
+		output = run_ssh(SERVER, command)
 
 		logger.success("Patch B applied successfully to: {}\n".format(SERVER))
-
-		package_info = get_yum_package_info(package_name=package_name)
 
 		SUBJECT = "[SUCCESS] Patch B Applied on: {} - [{}]".format(SERVER, RUNNER)
 		BODY = """
 		[INFO] Patch B applied successfully to SERVER: {} by RUNNER: {}
 
 		Patch Details:{}
-		""".format(SERVER, RUNNER, package_info).strip()
+		""".format(SERVER, RUNNER, output).strip()
 
 		stack_emails(logger=logger, TO_EMAIL=TO_EMAIL, SUBJECT=SUBJECT, BODY=BODY)
+		return True
 	except Exception as e:
 		logger.error("Error applying Patch B to: {}. Error: {}".format(SERVER, e))
+		return False
 
 
 def patch_server(**kwargs):
 	"""Patch servers based on time window, server name, and patch type."""
+	failed = []
 	logger = kwargs.get("logger")
 	server_list = kwargs.get("server_list")
 	RUNNER = kwargs.get("RUNNER")
@@ -790,25 +765,35 @@ def patch_server(**kwargs):
 
 			if PATCH_TYPE == "PATCH_A":
 				if day_start <= now < day_end:
-					Patch_Function_A(SERVER=SERVER, RUNNER=RUNNER, logger=logger)
+					if not Patch_Function_A(SERVER=SERVER, RUNNER=RUNNER, logger=logger):
+						failed.append(SERVER)
 				else:
 					logging_func(logger=logger, log_str="Skipping Server: {} outside of Patch A time window\n".format(SERVER), lt="INFO")
 			elif PATCH_TYPE == "PATCH_B":
 				if day_end <= now or now < day_start:
-					Patch_Function_B(SERVER=SERVER, RUNNER=RUNNER, logger=logger)
+					if not Patch_Function_B(SERVER=SERVER, RUNNER=RUNNER, logger=logger):
+						failed.append(SERVER)
 				else:
 					logging_func(logger=logger, log_str="Skipping Server: {} outside of Patch B time window\n".format(SERVER), lt="INFO")
 			else:
 				logging_func(logger=logger, log_str="[WARNING] Unknown patch type: {}\n".format(PATCH_TYPE), lt="WARNING")
+				failed.append(SERVER)
+		if failed:
+			logger.error("Patching failed for: {}\n".format(", ".join(failed)))
+			log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")    
+			return False
 
 		# Log success
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="COMPLETE")
+		return True
 	except IndexError:
 		logger.error("Invalid servers and patches list. Ensure it has SERVER, PATCH_TYPE in pairs\n")
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+		return False
 	except Exception as e:
 		logger.error("An unexpected error occurred in patch_server: {}".format(e))
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+		return False 
 
 
 # =============================================================================
