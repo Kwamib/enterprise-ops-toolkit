@@ -186,10 +186,11 @@ if __name__ == "__main__":
 			# Calling the Uncompress Function
 			extracted_path = m.G_Unzipp(logger=logger, FILE_PATH=FILE_PATH, RUNNER=RUNNER, DESTINATION=DESTINATION)
 
-		if extracted_path:
-			logger.success("'{}' has been successfully extracted to '{}'\n".format(FILE_PATH, extracted_path))
-		else:
-			logger.error("Uncompression failed for '{}'.\n".format(FILE_PATH))
+			if extracted_path:
+				logger.success("'{}' has been successfully extracted to '{}'\n".format(FILE_PATH, extracted_path))
+			else:
+				logger.error("Uncompression failed for '{}'.\n".format(FILE_PATH))
+				sys.exit(1)
 
 	elif ACTION == "database_import":
 		if len(sys.argv) - 1 != 5:
