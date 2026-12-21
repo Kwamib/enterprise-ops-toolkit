@@ -506,6 +506,8 @@ def G_Unzipp(**kwargs):
 		elif FILE_PATH.endswith(".gz"):
 			extracted_file = os.path.join(DESTINATION, os.path.basename(FILE_PATH).replace(".gz", ""))
 			logging_func(logger=logger, log_str="Decompressing file '{}' to '{}'\n".format(FILE_PATH, extracted_file), lt="INFO")
+			with gzip.open(FILE_PATH, "rb") as f_in, open(extracted_file, "wb") as f_out:
+				shutil.copyfileobj(f_in, f_out)
 			return extracted_file
 
 		else:
