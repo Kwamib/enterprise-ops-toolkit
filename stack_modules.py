@@ -704,8 +704,10 @@ def Patch_Function_A(**kwargs):
 		SUBJECT = "[SUCCESS] Patch A Applied on: {} - [{}]".format(SERVER, RUNNER)
 		BODY = "\n[INFO] Patch A applied successfully to SERVER: {} by RUNNER: {}\n".format(SERVER, RUNNER)
 		stack_emails(logger=logger, TO_EMAIL=TO_EMAIL, SUBJECT=SUBJECT, BODY=BODY)
+		return True
 	except Exception as e:
 		logger.error("Error applying Patch A to: {}. Error: {}".format(SERVER, e))
+		return False
 
 
 def Patch_Function_B(**kwargs):
@@ -735,12 +737,15 @@ def Patch_Function_B(**kwargs):
 		""".format(SERVER, RUNNER, output).strip()
 
 		stack_emails(logger=logger, TO_EMAIL=TO_EMAIL, SUBJECT=SUBJECT, BODY=BODY)
+		return True
 	except Exception as e:
 		logger.error("Error applying Patch B to: {}. Error: {}".format(SERVER, e))
+		return False
 
 
 def patch_server(**kwargs):
 	"""Patch servers based on time window, server name, and patch type."""
+	failed = []
 	logger = kwargs.get("logger")
 	server_list = kwargs.get("server_list")
 	RUNNER = kwargs.get("RUNNER")
@@ -760,25 +765,35 @@ def patch_server(**kwargs):
 
 			if PATCH_TYPE == "PATCH_A":
 				if day_start <= now < day_end:
-					Patch_Function_A(SERVER=SERVER, RUNNER=RUNNER, logger=logger)
+					if not Patch_Function_A(SERVER=SERVER, RUNNER=RUNNER, logger=logger):
+						failed.append(SERVER)
 				else:
 					logging_func(logger=logger, log_str="Skipping Server: {} outside of Patch A time window\n".format(SERVER), lt="INFO")
 			elif PATCH_TYPE == "PATCH_B":
 				if day_end <= now or now < day_start:
-					Patch_Function_B(SERVER=SERVER, RUNNER=RUNNER, logger=logger)
+					if not Patch_Function_B(SERVER=SERVER, RUNNER=RUNNER, logger=logger):
+						failed.append(SERVER)
 				else:
 					logging_func(logger=logger, log_str="Skipping Server: {} outside of Patch B time window\n".format(SERVER), lt="INFO")
 			else:
 				logging_func(logger=logger, log_str="[WARNING] Unknown patch type: {}\n".format(PATCH_TYPE), lt="WARNING")
+				failed.append(SERVER)
+		if failed:
+			logger.error("Patching failed for: {}\n".format(", ".join(failed)))
+			log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")    
+			return False
 
 		# Log success
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="COMPLETE")
+		return True
 	except IndexError:
 		logger.error("Invalid servers and patches list. Ensure it has SERVER, PATCH_TYPE in pairs\n")
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+		return False
 	except Exception as e:
 		logger.error("An unexpected error occurred in patch_server: {}".format(e))
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+		return False 
 
 
 # =============================================================================

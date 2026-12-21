@@ -224,7 +224,10 @@ if __name__ == "__main__":
 			RUNNER = sys.argv[3].upper()
 			SERVERS = [item.strip() for item in SERVERS_STR.split(',')]
 
-			m.patch_server(server_list=SERVERS, RUNNER=RUNNER, logger=logger)
+			success = m.patch_server(server_list=SERVERS, RUNNER=RUNNER, logger=logger)
+
+			if not success:
+				sys.exit(1)
 
 	else:
 		logger.error("You selected the incorrect function, Try again\n")
