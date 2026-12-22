@@ -1,0 +1,11 @@
+# Installs the approved packages on each server, one server at a time.
+# If a server fails, the run stops, so a bad patch can't spread.
+- name: Patch servers
+  hosts: all
+  become: true
+  serial: 1
+  tasks:
+    - name: Install the approved packages
+      ansible.builtin.dnf:
+        name: "{{ patch_packages }}"
+        state: present

@@ -1,0 +1,3 @@
+# Packages to install on the daytime servers
+patch_packages:
+  - nano

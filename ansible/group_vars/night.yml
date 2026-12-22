@@ -1,0 +1,3 @@
+# Packages to install on the nighttime servers
+patch_packages:
+  - wget
