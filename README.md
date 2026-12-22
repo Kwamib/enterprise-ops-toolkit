@@ -98,6 +98,7 @@ Set `LOG_DIR` in `.env` to the folder that `DATA_PUMP_DIR` points to. In a PDB, 
 ```sql
 SELECT directory_path FROM dba_directories WHERE directory_name = 'DATA_PUMP_DIR';
 ```
+For cloud imports into a PDB, set `REMOTE_PDB_NAME` in `.env`. `REMOTE_IMPORT_DIR` must be the folder that `DATA_PUMP_DIR` points to in that PDB.
 
 The Python version logs in as `DB_USER`, so that account needs a password and its own `operations` table.
 
