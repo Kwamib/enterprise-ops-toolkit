@@ -553,7 +553,6 @@ database_import() {
 				[[ -z "\$DUMPFILE" ]] && continue
 
 				DUMPFILE_NAME=\$(basename "\$DUMPFILE")
-				#SCHEMA="\$(echo "\$DUMPFILE_NAME" | awk -F'_' '{print \$2"_"\$3"_"\$4}')"
 				SCHEMA="\${DUMPFILE_NAME#expdp_}"
 				SCHEMA="\${SCHEMA%_\${RUNNER}_*}"
 
