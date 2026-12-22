@@ -16,17 +16,18 @@ pytestmark = pytest.mark.skipif(not new_enough, reason="ops_control.sh needs Bas
 FAKES = {
     # One disk, mounted at /data and 10% full
     "df": 'echo "Filesystem Size Used Avail Use% Mounted"; echo "disk 100 10 90 10% /data"',
-    # Says the database is open, and records each status for the operations table
+    # Says the database is open (unless the test makes a db_closed file), and
+    # records each status for the operations table
     "sqlplus": """sql=$(cat)
 case "$sql" in
-    *'v$instance'*) echo OPEN ;;
+    *'v$instance'*) [[ -f "$T/db_closed" ]] && echo MOUNTED || echo OPEN ;;
     *COUNT*) echo 0 ;;
     *) grep -oE "PROCESSING|COMPLETE|FAILED" <<< "$sql" >> "$T/statuses" ;;
 esac""",
-    # Reads the email and throws it away
-    "mailx": "cat > /dev/null",
-    # Says the database is running
-    "ps": 'echo "oracle 1 1 0 0 ? 0 ora_pmon_MYDB"',
+    # Records the subject of the email, and sends nothing
+    "mailx": 'cat > /dev/null; echo "$2" >> "$T/emails"',
+    # Says the database is running, unless the test makes a db_down file
+    "ps": '[[ -f "$T/db_down" ]] || echo "oracle 1 1 0 0 ? 0 ora_pmon_MYDB"',
     # Writes a fake dump file, but fails for a schema called BAD
     "expdp": """par=${1#parfile=}
 schema=$(grep ^schemas= "$par" | cut -d= -f2)
@@ -153,3 +154,11 @@ def test_cloud_migration_imports_only_the_new_dump(ops, schema):
 def test_failed_cloud_import_is_recorded(ops):
     assert ops.run("database_migration", "CLOUD", "ME", "NOIMPORT", ops.folder / "out") == 1
     assert ops.recorded("statuses")[-1] == "FAILED"
+
+@pytest.mark.parametrize("problem, message", [("db_down", "not running"), ("db_closed", "not open")])
+def test_unavailable_database_is_reported(ops, problem, message):
+    (ops.folder / problem).touch()
+
+    assert ops.run("database_backup", "HR", "ME", ops.folder / "out") == 1
+    assert message in (ops.folder / "scripts" / "failures.log").read_text()
+    assert message in (ops.folder / "emails").read_text()
