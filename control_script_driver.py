@@ -215,6 +215,7 @@ if __name__ == "__main__":
 				logger.success("The database has been successfully imported!\n")
 			else:
 				logger.error("Database import failed. Check logs for more details.\n")
+				sys.exit(1)
 
 	elif ACTION == "patching":
 		if len(sys.argv) - 1 != 3:
