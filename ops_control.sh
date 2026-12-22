@@ -65,6 +65,13 @@ new_op_id() {
 # Help / Usage Functions
 # ---------------------------------------------------------
 
+# Names end up in file names and SQL, so allow only letters, digits and "_".
+valid_name() {
+	[[ "$2" =~ ^[A-Za-z0-9_]+$ ]] && return 0
+	print_red "\n[ERROR] $1 '$2' is not valid. Use only letters, numbers and underscores.\n"
+	return 1
+}
+
 # The mount point of that holds a path. 
 mount_of() {
 	df -P "$1" 2>/dev/null | awk 'NR == 2 {print $NF}'
@@ -154,6 +161,7 @@ backup() {
 	local RUNNER="${2:?runner required}"
 	local DESTINATION="${3:?destination required}"
 
+	valid_name "Runner" "${RUNNER}" || return 1
 	mkdir -p "${DESTINATION}" || return 1
 
 	local MOUNT_POINT
@@ -312,7 +320,10 @@ database_backup() {
 	local SCHEMA="${1:?schema required}"
 	local RUNNER="${2:?runner required}"
 	local DESTINATION="${3:?destination required}"
+	valid_name "Runner" "${RUNNER}" || return 1
+	valid_name "Schema" "${SCHEMA}" || return 1
 	mkdir -p "${DESTINATION}" || return 1
+
 
 	local MOUNT_POINT
 	MOUNT_POINT=$(mount_of "${LOG_DIR}")
