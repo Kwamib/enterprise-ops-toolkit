@@ -67,6 +67,7 @@ enterprise-ops-toolkit/
 ```bash
 git clone https://github.com/Kwamib/enterprise-ops-toolkit.git
 cd enterprise-ops-toolkit
+pip install -r requirements.txt
 ```
 
 ### 2. Configure Environment
@@ -185,7 +186,7 @@ The Bash script has no automated tests yet.
 
 - **OS:** Linux (RHEL/CentOS/Oracle Linux)
 - **Database:** Oracle 12c+ with Data Pump utilities (expdp/impdp)
-- **Python:** 3.12+ with `cx_Oracle`, `tabulate`
+- **Python:** 3.12+ (packages are listed in `requirements.txt`)
 - **Tools:** `mailx`, `scp`, `ssh`, `sqlplus`, `tar`, `gzip`, `df`
 - **Permissions:** Oracle DBA privileges, SSH key access for remote operations
 

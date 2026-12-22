@@ -10,7 +10,7 @@ MODULE = Path(__file__).resolve().parents[1] / "stack_modules.py"
 def ssh_username(folder, **environment):
     """Load a copy of stack_modules from folder, and return the SSH_USERNAME it sees."""
     shutil.copy(MODULE, folder)
-    (folder / "cx_Oracle.py").write_text("")
+    (folder / "oracledb.py").write_text("")
     env = {key: value for key, value in os.environ.items() if key != "SSH_USERNAME"}
     result = subprocess.run(
         [sys.executable, "-c", "import stack_modules; print(stack_modules.SSH_USERNAME)"],

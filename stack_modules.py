@@ -18,7 +18,7 @@ import glob
 import datetime
 import subprocess
 import smtplib
-import cx_Oracle as c
+import oracledb as c
 import re
 import logging
 from email.mime.text import MIMEText
