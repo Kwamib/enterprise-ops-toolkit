@@ -537,7 +537,7 @@ database_import() {
 			TS="${TS}"
 			cd \${DESTINATION} || exit 1
 
-			ls expdp_*_\${RUNNER}_*.dmp > \${DESTINATION}/cloud_list.txt 2>/dev/null
+			tar -tzf ${ARCHIVE_BASENAME} | grep '\.dmp\$' > cloud_list.txt
 
 			total_files=\$(wc -l < cloud_list.txt)
 			echo "[INFO] Total dump files found: \$total_files"
@@ -553,7 +553,10 @@ database_import() {
 				[[ -z "\$DUMPFILE" ]] && continue
 
 				DUMPFILE_NAME=\$(basename "\$DUMPFILE")
-				SCHEMA="\$(echo "\$DUMPFILE_NAME" | awk -F'_' '{print \$2"_"\$3"_"\$4}')"
+				#SCHEMA="\$(echo "\$DUMPFILE_NAME" | awk -F'_' '{print \$2"_"\$3"_"\$4}')"
+				SCHEMA="\${DUMPFILE_NAME#expdp_}"
+				SCHEMA="\${SCHEMA%_\${RUNNER}_*}"
+
 
 				if [[ -z "\$SCHEMA" ]]; then
 					echo "[ERROR] Failed to extract schema from: \$DUMPFILE_NAME. Skipping..."
