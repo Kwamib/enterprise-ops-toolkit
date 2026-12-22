@@ -48,6 +48,7 @@ enterprise-ops-toolkit/
 ├── ops_control.sh                  # Bash control script (main entry point)
 ├── control_script_driver.py        # Python CLI driver
 ├── stack_modules.py                # Python module library
+├── sql/                            # Creates the operations table
 ├── ansible/                        # Patching playbook, inventories and settings
 ├── tests/                          # Automated tests for both scripts
 ├── requirements.txt                # Python packages the scripts need
@@ -74,7 +75,33 @@ cp .env.example .env
 # Edit .env with your actual values
 ```
 
-### 3. Run Operations (Bash)
+### 3. Prepare the Oracle Database
+
+The Bash script loads `oracle_env_<DB_NAME>.sh` from `SCRIPTS_DIR`. Create that file, even if it is empty.
+
+If your schemas live in a pluggable database (PDB), name it in that file. Without this, `/ as sysdba` connects to the root and your schemas are not found. This works on Oracle 19c and newer:
+
+```bash
+export ORACLE_PDB_SID=YOUR_PDB
+```
+
+Then create the `operations` table, once:
+
+```bash
+export ORACLE_SID=YOUR_DB
+export ORACLE_PDB_SID=YOUR_PDB   # only if you use a PDB
+sqlplus / as sysdba @sql/create_operations.sql
+```
+
+Set `LOG_DIR` in `.env` to the folder that `DATA_PUMP_DIR` points to. In a PDB, it is different from the root's folder:
+
+```sql
+SELECT directory_path FROM dba_directories WHERE directory_name = 'DATA_PUMP_DIR';
+```
+
+The Python version logs in as `DB_USER`, so that account needs a password and its own `operations` table.
+
+### 4. Run Operations (Bash)
 
 ```bash
 # File/Directory Backup
@@ -93,7 +120,7 @@ cp .env.example .env
 ./ops_control.sh database_migration LOCAL OPERATOR SCHEMA_NAME /backup/location
 ```
 
-### 4. Run Operations (Python)
+### 5. Run Operations (Python)
 
 ```bash
 # File Backup
