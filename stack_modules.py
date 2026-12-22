@@ -516,7 +516,7 @@ def G_Unzipp(**kwargs):
 			logging_func(logger=logger, log_str="Extracting archive '{}' to '{}'\n".format(FILE_PATH, DESTINATION), lt="INFO")
 
 			with tarfile.open(FILE_PATH, "r:gz") as tar:
-				tar.extractall(path=DESTINATION)
+				tar.extractall(path=DESTINATION, filter="data")
 
 			logging_func(logger=logger, log_str="Archive '{}' extracted successfully to '{}'\n".format(FILE_PATH, DESTINATION), lt="SUCCESS")
 			return DESTINATION
