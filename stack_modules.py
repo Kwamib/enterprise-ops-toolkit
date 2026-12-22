@@ -18,7 +18,6 @@ import glob
 import datetime
 import subprocess
 import smtplib
-import random
 import cx_Oracle as c
 import re
 import logging
@@ -73,7 +72,7 @@ def log_operation(**kwargs):
 
 		if STATUS == "PROCESSING":
 			# Generate OP_ID for new processing record
-			OP_ID = random.randint(10000, 99999)
+			OP_ID = time.time_ns() // 1000
 
 			# Insert new record into the operations table
 			cursor.execute("""
