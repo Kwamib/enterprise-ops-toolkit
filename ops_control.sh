@@ -303,6 +303,7 @@ database_backup() {
 	local SCHEMA="${1:?schema required}"
 	local RUNNER="${2:?runner required}"
 	local DESTINATION="${3:?destination required}"
+	mkdir -p "${DESTINATION}" || return 1
 
 	local MOUNT_POINT="/backup"
 	local OP_ID
@@ -395,7 +396,7 @@ EOF
 
 	print_green "\n[SUCCESS] The ${SCHEMA} was backed up successfully\n"
 
-	BACKUP_ARCHIVE="${LOG_DIR}/expdp_backup_${RUNNER}_${TS}.tar.gz"
+	BACKUP_ARCHIVE="${DESTINATION}/expdp_backup_${RUNNER}_${TS}.tar.gz"
 
 	print_cyan "\n[INFO] Compressing dump and log files to ${BACKUP_ARCHIVE}...\n"
 
@@ -492,6 +493,7 @@ database_import() {
 	local RUNNER="${2:?runner required}"
 	# SCHEMA is a parameter, not a global left over from the caller's loop.
 	local SCHEMA="${3:-}"
+	local ARCHIVE_DIR="${4:-${LOG_DIR}}"
 
 	local TS
 	TS=$(date "+%Y%m%d%H%M%S")
@@ -508,10 +510,10 @@ database_import() {
 	fi
 
 	local SOURCE
-	SOURCE=$(ls -t "${LOG_DIR}"/expdp_backup_"${RUNNER}"_*.tar.gz 2>/dev/null | head -n 1)
+	SOURCE=$(ls -t "${ARCHIVE_DIR}"/expdp_backup_"${RUNNER}"_*.tar.gz 2>/dev/null | head -n 1)
 
 	if [[ -z "${SOURCE}" ]]; then
-		print_red "\n[ERROR] No backup archive found for ${RUNNER} in ${LOG_DIR}. Import aborted!\n"
+		print_red "\n[ERROR] No backup archive found for ${RUNNER} in ${ARCHIVE_DIR}. Import aborted!\n"
 		return 1
 	fi
 
@@ -758,6 +760,7 @@ database_migration() {
 	local IMPORT_TYPE="${1:?import type required}"
 	local RUNNER="${2:?runner required}"
 	local SCHEMA="${3:-}"
+	local ARCHIVE_DIR="${4:-${LOG_DIR}}"
 
 	print_cyan "\n[INFO] Starting database migration for ${IMPORT_TYPE^^}\n"
 
@@ -767,7 +770,7 @@ database_migration() {
 	fi
 
 	# Uses the call's own status, and passes SCHEMA through.
-	if ! database_import "${IMPORT_TYPE^^}" "${RUNNER^^}" "${SCHEMA}"; then
+	if ! database_import "${IMPORT_TYPE^^}" "${RUNNER^^}" "${SCHEMA}" "${ARCHIVE_DIR}"; then
 		print_red "\n[ERROR] Database Migration failed for SCHEMA: ${SCHEMA}!"
 		return 1
 	fi
@@ -848,7 +851,7 @@ DATABASE_BACKUP)
 	failed=0
 	for SCHEMA in "${SCHEMA_ARRAY[@]}"; do
 		[[ -z "${SCHEMA}" ]] && continue
-		database_backup "${SCHEMA^^}" "${RUNNER^^}" "${DESTINATION^^}" || failed=$((failed + 1))
+		database_backup "${SCHEMA^^}" "${RUNNER^^}" "${DESTINATION}" || failed=$((failed + 1))
 	done
 
 	if [[ ${failed} -gt 0 ]]; then
@@ -904,12 +907,12 @@ DATABASE_MIGRATION)
 	for SCHEMA in "${SCHEMA_ARRAY[@]}"; do
 		[[ -z "${SCHEMA}" ]] && continue
 
-		database_backup "${SCHEMA^^}" "${RUNNER^^}" "${DESTINATION^^}" || {
+		database_backup "${SCHEMA^^}" "${RUNNER^^}" "${DESTINATION}" || {
 			print_red "\n[ERROR] Backup failed for ${SCHEMA}. Migration aborted."
 			exit 1
 		}
 
-		database_migration "${IMPORT_TYPE^^}" "${RUNNER^^}" "${SCHEMA^^}" || {
+		database_migration "${IMPORT_TYPE^^}" "${RUNNER^^}" "${SCHEMA^^}" "${DESTINATION}" || {
 			print_red "\n[ERROR] Migration failed for ${SCHEMA}."
 			exit 1
 		}
