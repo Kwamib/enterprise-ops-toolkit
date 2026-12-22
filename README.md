@@ -11,6 +11,7 @@ Modular automation toolkit for enterprise system operations built with Bash and 
 - **Database Import**: Local and remote (cloud) import with schema remapping and validation
 - **Database Migration**: End-to-end pipeline: backup → transfer → extract → import across environments
 - **Backup Retention**: Optional cleanup of old database backups, with a preview, audit holds and a record of every deletion
+- **Restore Test**: Restores the newest backup into a temporary schema and compares row counts
 - **Disk Monitoring**: Threshold-based disk utilization checks with email alerting (supports automated continuous monitoring via the Python driver)
 - **Automated Patching**: Ansible playbook with day and night patch windows, plus a Python command for servers without Ansible
 - **Secure Copy**: SCP-based file transfer to remote servers with connection validation and directory provisioning
@@ -29,7 +30,7 @@ flowchart TD
     User --> Ansible["ansible/patch.yml<br/>(Ansible)"]
     Driver --> Modules["stack_modules.py"]
 
-    Bash --> B1["Backup<br/>Database backup<br/>Database migration<br/>Secure copy<br/>Disk check"]
+    Bash --> B1["Backup<br/>Database backup<br/>Database migration<br/>Restore test<br/>Retention<br/>Secure copy<br/>Disk check"]
     Modules --> P1["Backup<br/>Database backup<br/>Database import<br/>Compress and uncompress<br/>Disk monitoring<br/>Patching"]
     Ansible --> A1["Patching<br/>(recommended)"]
 
@@ -99,6 +100,7 @@ Set `LOG_DIR` in `.env` to the folder that `DATA_PUMP_DIR` points to. In a PDB, 
 ```sql
 SELECT directory_path FROM dba_directories WHERE directory_name = 'DATA_PUMP_DIR';
 ```
+
 For cloud imports into a PDB, set `REMOTE_PDB_NAME` in `.env`. `REMOTE_IMPORT_DIR` must be the folder that `DATA_PUMP_DIR` points to in that PDB.
 
 The Python version logs in as `DB_USER`, so that account needs a password and its own `operations` table.
@@ -176,6 +178,16 @@ Database backups are kept forever unless you set `RETENTION_DAYS` in `.env`. How
 - **Always kept:** the newest 3 backups for each schema and runner.
 - **Audits:** to protect a backup, create a file with the same name plus `.hold` next to it. It is kept until you remove that file.
 - **Records:** each cleanup is saved in the `operations` table, and every file name goes in `deletions.log` in `SCRIPT_HOME`. If the cleanup can't be recorded, nothing is deleted.
+
+## Restore Test
+
+A backup is only useful if it can be restored. This restores the newest backup into a temporary schema, compares the row count of every table with the backup log, then deletes the temporary schema:
+
+```bash
+./ops_control.sh verify_backup SCHEMA_NAME OPERATOR /backup/location
+```
+
+It exits with 1 and sends an alert if the backup is damaged or the counts don't match. The original schema is not touched. The database needs enough free space for a second copy.
 
 ## Automated Disk Monitoring
 
