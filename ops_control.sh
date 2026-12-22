@@ -427,7 +427,7 @@ EOF
 
 	print_green "\n[SUCCESS] The ${SCHEMA} was backed up successfully\n"
 
-	BACKUP_ARCHIVE="${DESTINATION}/expdp_backup_${RUNNER}_${TS}.tar.gz"
+	BACKUP_ARCHIVE="${DESTINATION}/expdp_backup_${SCHEMA}_${RUNNER}_${TS}.tar.gz"
 
 	print_cyan "\n[INFO] Compressing dump and log files to ${BACKUP_ARCHIVE}...\n"
 
@@ -543,10 +543,10 @@ database_import() {
 	fi
 
 	local SOURCE
-	SOURCE=$(ls -t "${ARCHIVE_DIR}"/expdp_backup_"${RUNNER}"_*.tar.gz 2>/dev/null | head -n 1)
+	SOURCE=$(ls -t "${ARCHIVE_DIR}"/expdp_backup_"${SCHEMA}"_"${RUNNER}"_*.tar.gz 2>/dev/null | head -n 1)
 
 	if [[ -z "${SOURCE}" ]]; then
-		print_red "\n[ERROR] No backup archive found for ${RUNNER} in ${ARCHIVE_DIR}. Import aborted!\n"
+		print_red "\n[ERROR] No backup archive found for ${SCHEMA} by ${RUNNER} in ${ARCHIVE_DIR}. Import aborted!\n"
 		return 1
 	fi
 
