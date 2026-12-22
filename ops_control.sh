@@ -54,10 +54,10 @@ print_green() { echo -e "${GREEN}$1${RESET}"; }
 print_red() { echo -e "${RED}$1${RESET}"; }
 print_cyan() { echo -e "${CYAN}$1${RESET}"; }
 
-# Operation IDs: epoch seconds plus PID, unique for any realistic run rate.
-# ($RANDOM only goes to 32767, so IDs collided.)
+# Operation IDs: epoch seconds, PID and a random number, so that two
+# operations in the same run and the same second get different IDs.
 new_op_id() {
-	echo "$(date +%s)$$"
+	echo "$(date +%s)$$${RANDOM}"
 }
 
 # ---------------------------------------------------------
@@ -527,6 +527,9 @@ database_import() {
 	# SCHEMA is a parameter, not a global left over from the caller's loop.
 	local SCHEMA="${3:-}"
 	local ARCHIVE_DIR="${4:-${LOG_DIR}}"
+	
+	# The copy is named SCHEMA_RUNNER_NEW, unless the caller asks for another ending.
+	local SUFFIX="${5:-NEW}"
 
 	local TS
 	TS=$(date "+%Y%m%d%H%M%S")
@@ -681,7 +684,7 @@ EOF
 	# shellcheck source=/dev/null  # per-database environment file, path set at run time
 	source "${SCRIPTS}/oracle_env_${DB_NAME}.sh"
 
-	drop_schema_if_exists "${SCHEMA}_${RUNNER}_NEW" || {
+	drop_schema_if_exists "${SCHEMA}_${RUNNER}_${SUFFIX}" || {
 		print_red "\n[ERROR] Could not prepare target schema. Import aborted.\n"
 		return 1
 	}
@@ -701,12 +704,13 @@ EOF
 
 	local PARAM_FILE="impdp_${SCHEMA}_${RUNNER}_${TS}.par"
 	local LOG_FILE="${LOG_DIR}/impdp_${SCHEMA}_${RUNNER}_${TS}.log"
+	IMPORT_LOG="${LOG_FILE}"	# read by verify_backup
 
 	# Set once, as a full path, so impdp logs where the script looks afterwards.
 	cat <<EOP > "${PARAM_FILE}"
 USERID='/ as sysdba'
 SCHEMAS=${SCHEMA}
-REMAP_SCHEMA=${SCHEMA}:${SCHEMA}_${RUNNER}_NEW
+REMAP_SCHEMA=${SCHEMA}:${SCHEMA}_${RUNNER}_${SUFFIX}
 DUMPFILE=${DUMP_FILE}
 LOGFILE=impdp_${SCHEMA}_${RUNNER}_${TS}.log
 DIRECTORY=DATA_PUMP_DIR
@@ -892,6 +896,63 @@ cleanup_backups() {
 	[[ -z "${OP_ID}" ]] && return 0
 	database_logging "${OP_ID}" "BACKUP_CLEANUP" "${RESULT}" || return 1
 	[[ "${RESULT}" == "COMPLETE" ]]
+}
+
+# ---------------------------------------------------------
+# Restore Test
+# ---------------------------------------------------------
+# Prints each table and its row count from a Data Pump log.
+row_counts() {
+	sed -nE 's/.*(ex|im)ported "[^"]*"\.(".*") +[0-9.]+ [A-Za-z]+ +(.*rows).*/\2 \3/p' | sort -u
+}
+
+# Restores the newest backup into a temporary schema, compares the row counts
+# with the ones recorded at backup time, then drops the temporary schema.
+verify_backup() {
+	local SCHEMA="${1:?schema required}"
+	local RUNNER="${2:?runner required}"
+	local FOLDER="${3:?folder required}"
+	valid_name "Schema" "${SCHEMA}" || return 1
+	valid_name "Runner" "${RUNNER}" || return 1
+
+	local SOURCE
+	SOURCE=$(ls -t "${FOLDER}"/expdp_backup_"${SCHEMA}"_"${RUNNER}"_*.tar.gz 2>/dev/null | head -n 1)
+	if [[ -z "${SOURCE}" ]]; then
+		print_red "\n[ERROR] No backup of ${SCHEMA} by ${RUNNER} in ${FOLDER}.\n"
+		return 1
+	fi
+
+	export ORACLE_SID="${DB_NAME}"
+	local OP_ID
+	OP_ID=$(new_op_id)
+	database_logging "${OP_ID}" "BACKUP_VERIFY" "PROCESSING"
+
+	# The backup log inside the archive has the same name as the archive,
+	# without "backup_".
+	local LOG_NAME="${SOURCE##*/expdp_backup_}"
+	LOG_NAME="expdp_${LOG_NAME%.tar.gz}.log"
+
+	local RESULT="FAILED"
+	local EXPECTED ACTUAL
+	if database_import "LOCAL" "${RUNNER}" "${SCHEMA}" "${FOLDER}" "VERIFY"; then
+		EXPECTED=$(tar -xzOf "${SOURCE}" "${LOG_NAME}" | row_counts)
+		ACTUAL=$(row_counts < "${IMPORT_LOG}")
+		echo -e "\nBacked up:\n${EXPECTED}\n\nRestored:\n${ACTUAL}"
+		[[ -n "${EXPECTED}" && "${EXPECTED}" == "${ACTUAL}" ]] && RESULT="COMPLETE"
+	fi
+
+	drop_schema_if_exists "${SCHEMA}_${RUNNER}_VERIFY" || RESULT="FAILED"
+	database_logging "${OP_ID}" "BACKUP_VERIFY" "${RESULT}"
+
+	if [[ "${RESULT}" == "FAILED" ]]; then
+		print_red "\n[ERROR] The backup did not pass: ${SOURCE}\n"
+		SUBJECT="[ALERT] Restore test failed for ${SCHEMA}"
+		BODY="The restore test failed for ${SOURCE}."
+		email
+		return 1
+	fi
+
+	print_green "\n[SUCCESS] The backup can be restored: ${SOURCE}\n"
 }
 
 
@@ -1113,6 +1174,15 @@ DISK_UTILIZATION)
 	disk_utilization "${MOUNT_POINT}"
 	exit $?
 	;;
+
+VERIFY_BACKUP)
+	if [[ $# -ne 4 ]]; then
+		print_cyan "\nUsage: $0 verify_backup <SCHEMA> <RUNNER> <BACKUP FOLDER>\n"
+		exit 1
+	fi
+
+	verify_backup "${2^^}" "${3^^}" "$4" || exit 1
+	;;	
 
 CLEANUP_BACKUPS)
 	if [[ $# -lt 2 || $# -gt 3 || "${3:-confirm}" != "confirm" ]]; then
