@@ -10,6 +10,7 @@ Modular automation toolkit for enterprise system operations built with Bash and 
 - **Oracle Database Backup**: Automated Data Pump exports with parameter file generation and archive compression
 - **Database Import**: Local and remote (cloud) import with schema remapping and validation
 - **Database Migration**: End-to-end pipeline: backup → transfer → extract → import across environments
+- **Backup Retention**: Optional cleanup of old database backups, with a preview, audit holds and a record of every deletion
 - **Disk Monitoring**: Threshold-based disk utilization checks with email alerting (supports automated continuous monitoring via the Python driver)
 - **Automated Patching**: Ansible playbook with day and night patch windows, plus a Python command for servers without Ansible
 - **Secure Copy**: SCP-based file transfer to remote servers with connection validation and directory provisioning
@@ -159,6 +160,22 @@ Operations are recorded in an Oracle database table, from start to finish:
 | 1797906019201377 | DATABASE_BACKUP | 2025-03-15 10:15:00 | 2025-03-15 10:22:18 | COMPLETE |
 | 1797910519447102 | DATABASE_IMPORT | 2025-03-15 11:30:00 | - | PROCESSING |
 | 1797919519883450 | PATCHING | 2025-03-15 14:00:00 | 2025-03-15 14:01:45 | FAILED |
+
+## Backup Retention
+
+Database backups are kept forever unless you set `RETENTION_DAYS` in `.env`. How long to keep them is a policy decision, so the script does not choose for you.
+
+```bash
+# List the backups that are old enough to delete
+./ops_control.sh cleanup_backups /backup/location
+
+# Delete them
+./ops_control.sh cleanup_backups /backup/location confirm
+```
+
+- **Always kept:** the newest 3 backups for each schema and runner.
+- **Audits:** to protect a backup, create a file with the same name plus `.hold` next to it. It is kept until you remove that file.
+- **Records:** each cleanup is saved in the `operations` table, and every file name goes in `deletions.log` in `SCRIPT_HOME`. If the cleanup can't be recorded, nothing is deleted.
 
 ## Automated Disk Monitoring
 

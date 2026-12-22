@@ -816,6 +816,85 @@ database_migration() {
 	return 0
 }
 
+# ---------------------------------------------------------
+# Backup Retention
+# ---------------------------------------------------------
+# Lists backups older than RETENTION_DAYS. Deletes them only with "confirm".
+# Always kept: the newest 3 for each schema and runner, and any backup that
+# has a file with the same name plus ".hold" next to it.
+
+cleanup_backups() {
+	local FOLDER="${1:?folder required}"
+	local CONFIRM="$2"	# NEW
+
+	if [[ -z "${RETENTION_DAYS}" ]]; then
+		print_cyan "\n[INFO] RETENTION_DAYS is not set, so every backup is kept.\n"
+		return 0
+	fi
+
+	if ! [[ "${RETENTION_DAYS}" =~ ^[1-9][0-9]{0,4}$ ]]; then
+		print_red "\n[ERROR] RETENTION_DAYS must be a whole number of days, not '${RETENTION_DAYS}'.\n"
+		return 1
+	fi
+
+	if [[ ! -d "${FOLDER}" ]]; then
+		print_red "\n[ERROR] Folder not found: ${FOLDER}\n"
+		return 1
+	fi
+
+	local CUTOFF
+	printf -v CUTOFF '%(%Y%m%d%H%M%S)T' "$(( $(date +%s) - RETENTION_DAYS * 86400 ))"
+
+	local FILES=("${FOLDER}"/expdp_backup_*.tar.gz)
+	local PATTERN='expdp_backup_(.+_.+)_([0-9]{14})\.tar\.gz$'
+	local -A KEPT
+	local i FILE GROUP
+
+	# NEW: no record, no deleting.
+	local OP_ID=""
+	local RESULT="COMPLETE"
+	local DELETE_LOG="${SCRIPT_HOME}/deletions.log"
+
+	if [[ "${CONFIRM}" == "confirm" ]]; then
+		export ORACLE_SID="${DB_NAME}"
+		OP_ID=$(new_op_id)
+		database_logging "${OP_ID}" "BACKUP_CLEANUP" "PROCESSING" || {
+			print_red "\n[ERROR] The cleanup could not be recorded, so nothing was deleted.\n"
+			return 1
+		}
+	fi
+
+	# Names end in the time, so going backwards meets the newest first.
+	for (( i = ${#FILES[@]} - 1; i >= 0; i-- )); do
+		FILE="${FILES[i]}"
+		[[ "${FILE##*/}" =~ ^${PATTERN} ]] || continue
+		GROUP="${BASH_REMATCH[1]}"
+
+		if [[ -e "${FILE}.hold" ]]; then
+			echo "ON HOLD ${FILE}"
+		elif (( ${KEPT[${GROUP}]:-0} < 3 )); then
+			KEPT[${GROUP}]=$(( ${KEPT[${GROUP}]:-0} + 1 ))
+		elif [[ "${BASH_REMATCH[2]}" < "${CUTOFF}" ]]; then
+			# NEW: write the file name down first, then delete it.
+			if [[ -z "${OP_ID}" ]]; then
+				echo "WOULD DELETE ${FILE}"
+			elif echo "$(date "+%Y-%m-%d %H:%M:%S") ${OP_ID} DELETING ${FILE}" >> "${DELETE_LOG}" && rm -f "${FILE}"; then
+				echo "DELETED ${FILE}"
+			else
+				print_red "\n[ERROR] Could not delete ${FILE}\n"
+				echo "$(date "+%Y-%m-%d %H:%M:%S") ${OP_ID} FAILED ${FILE}" >> "${DELETE_LOG}"
+				RESULT="FAILED"
+			fi
+		fi
+	done
+
+	# NEW: finish the record.
+	[[ -z "${OP_ID}" ]] && return 0
+	database_logging "${OP_ID}" "BACKUP_CLEANUP" "${RESULT}" || return 1
+	[[ "${RESULT}" == "COMPLETE" ]]
+}
+
+
 # =========================================================
 # MAIN - Case Statement Router
 # =========================================================
@@ -1033,6 +1112,16 @@ DISK_UTILIZATION)
 	# The action's status becomes the script's exit status, for cron and monitoring.
 	disk_utilization "${MOUNT_POINT}"
 	exit $?
+	;;
+
+CLEANUP_BACKUPS)
+	if [[ $# -lt 2 || $# -gt 3 || "${3:-confirm}" != "confirm" ]]; then
+		print_cyan "\nUsage: $0 cleanup_backups <BACKUP FOLDER> [confirm]\n"
+		exit 1
+	fi	
+
+	cleanup_backups "$2" "$3" || exit 1
+
 	;;
 
 *)
