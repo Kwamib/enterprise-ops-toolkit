@@ -436,6 +436,8 @@ EOF
 	# The dump and its log are archived by name.
 	if tar -czf "${BACKUP_ARCHIVE}" -C "${LOG_DIR}" "${DUMP_FILE}" "${BASENAME}.log"; then
 		print_green "\n[INFO] Backup archive created successfully: ${BACKUP_ARCHIVE}\n"
+		local LOG_TEXT
+		LOG_TEXT=$(cat "${LOG_FILE}")
 		# Remove the originals only after the archive is written, and only those.
 		rm -f "${LOG_DIR}/${DUMP_FILE}" "${LOG_DIR}/${BASENAME}.log"
 	else
@@ -448,7 +450,7 @@ EOF
 
 	print_cyan "\n[INFO] Sending email notification ....\n"
 	SUBJECT="[SUCCESS] ${SCHEMA} has been backed up successfully by ${RUNNER}"
-	BODY=$(cat "${LOG_FILE}" 2>/dev/null || echo "Backup of ${SCHEMA} completed.")
+	BODY="${LOG_TEXT}"
 	email "${SUBJECT}" "${BODY}"
 
 	return 0
