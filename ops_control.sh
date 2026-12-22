@@ -628,6 +628,7 @@ EOP
 				export ORACLE_SID=${REMOTE_DB_NAME:-REMOTEDB}
 				export ORAENV_ASK=NO
 				. oraenv
+				${REMOTE_PDB_NAME:+export ORACLE_PDB_SID=${REMOTE_PDB_NAME}}
 
 				impdp parfile=\${PARAM_FILE}
 

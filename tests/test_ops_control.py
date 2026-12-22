@@ -39,6 +39,7 @@ echo "successfully completed" """,
     "impdp": """par=${1#parfile=}
 schema=$(grep ^SCHEMAS= "$par" | cut -d= -f2)
 echo "$schema" >> "$T/imported"
+echo "$ORACLE_PDB_SID" >> "$T/pdb"
 result="successfully completed"
 [[ $schema == NOIMPORT ]] && result="ORA-31626: job does not exist"
 echo "$result" | tee "$T/remote/$(grep ^LOGFILE= "$par" | cut -d= -f2)" """,
@@ -77,6 +78,7 @@ def ops(tmp_path):
         "REMOTE_HOST": "cloud",
         "REMOTE_IMPORT_DIR": str(tmp_path / "remote"),
         "PEM_FILE_PATH": str(tmp_path / "key.pem"),
+        "REMOTE_PDB_NAME": "CLOUDPDB",
     }
 
     def run(*args):
@@ -152,6 +154,7 @@ def test_cloud_migration_imports_only_the_new_dump(ops, schema):
 
     assert ops.run("database_migration", "CLOUD", "ME", schema, ops.folder / "out") == 0
     assert ops.recorded("imported") == [schema]
+    assert ops.recorded("pdb") == ["CLOUDPDB"]
 
 
 def test_failed_cloud_import_is_recorded(ops):
