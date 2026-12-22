@@ -715,6 +715,9 @@ EOP
 	touch "${LOG_FILE}"
 	impdp parfile="${PARAM_FILE}" | tee -a "${LOG_FILE}"
 	rm -f "${PARAM_FILE}"
+	
+	# The archive still holds these, so the unpacked copies can go.
+	rm -f "${LOG_DIR}/${DUMP_FILE}" "${LOG_DIR}/${DUMP_FILE%.dmp}.log"
 
 	if grep -q "successfully completed" "${LOG_FILE}" && ! grep -q "ORA-" "${LOG_FILE}"; then
 		print_green "\n[SUCCESS] The ${SCHEMA} was imported successfully\n"

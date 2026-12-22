@@ -142,6 +142,9 @@ def test_local_migration(ops):
     assert ops.run("database_migration", "LOCAL", "ME", "HR", ops.folder / "out") == 0
     assert ops.recorded("imported") == ["HR"]
 
+    assert list((ops.folder / "logs").glob("expdp_*")) == []
+    assert len(list((ops.folder / "out").glob("*.tar.gz"))) == 1
+
 
 @pytest.mark.parametrize("schema", ["HR", "APP_DATA", "OPS_APP_DATA"])
 def test_cloud_migration_imports_only_the_new_dump(ops, schema):
