@@ -22,11 +22,16 @@ import cx_Oracle as c
 import re
 import logging
 from email.mime.text import MIMEText
+from dotenv import load_dotenv
 from tabulate import tabulate
 
 # ---------------------------------------------------------
 # Configuration - Loaded from environment variables
 # ---------------------------------------------------------
+
+# Read .env from the script's folder. Settings already in the environment win.
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+
 DB_USER = os.environ.get("DB_USER", "")
 DB_PASS = os.environ.get("DB_PASS", "")
 DB_DSN = os.environ.get("DB_DSN", "localhost:1521/MYDB")
