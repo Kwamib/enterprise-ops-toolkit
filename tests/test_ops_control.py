@@ -162,3 +162,10 @@ def test_unavailable_database_is_reported(ops, problem, message):
     assert ops.run("database_backup", "HR", "ME", ops.folder / "out") == 1
     assert message in (ops.folder / "scripts" / "failures.log").read_text()
     assert message in (ops.folder / "emails").read_text()
+
+@pytest.mark.parametrize("running, code", [(["MYDB", "MYDB2"], 0), (["MYDB2"], 1)])
+def test_similar_database_names_are_not_confused(ops, running, code):
+    lines = ["echo oracle 1 1 0 0 x 0 ora_pmon_" + name for name in running]
+    (ops.folder / "bin" / "ps").write_text("\n".join(["#!/usr/bin/env bash"] + lines) + "\n")
+
+    assert ops.run("database_backup", "HR", "ME", ops.folder / "out") == code    
