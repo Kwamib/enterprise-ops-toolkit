@@ -8,3 +8,4 @@
 __pycache__/
 *.par
 .pytest_cache/
+ansible/inventory.ini
