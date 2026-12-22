@@ -1,0 +1,25 @@
+# Installs the approved packages on each server, one server at a time.
+# If a server fails, the run stops, so a bad patch can't spread.
+- name: Patch servers
+  hosts: all
+  become: true
+  serial: 1
+  vars:
+    # The hour on the machine running Ansible, not on the server
+    patch_hour: "{{ now().hour }}"
+    ignore_window: false
+  pre_tasks:
+    - name: Check that we are inside the patch window
+      ansible.builtin.assert:
+        that: >-
+          (patch_window_start < patch_window_end
+          and patch_hour | int >= patch_window_start and patch_hour | int < patch_window_end)
+          or (patch_window_start > patch_window_end
+          and (patch_hour | int >= patch_window_start or patch_hour | int < patch_window_end))
+        fail_msg: "{{ inventory_hostname }} may only be patched from {{ patch_window_start }}:00 to {{ patch_window_end }}:00. It is now {{ patch_hour }}:00."
+      when: not ignore_window | bool
+  tasks:
+    - name: Install the approved packages
+      ansible.builtin.dnf:
+        name: "{{ patch_packages }}"
+        state: present

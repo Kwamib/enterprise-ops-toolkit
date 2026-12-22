@@ -2,50 +2,43 @@
 
 [![Tests](https://github.com/Kwamib/enterprise-ops-toolkit/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Kwamib/enterprise-ops-toolkit/actions/workflows/tests.yml)
 
-Modular automation toolkit for enterprise system operations built with Bash and Python. Handles backup management, Oracle database administration (Data Pump export/import), disk monitoring with threshold-based alerting, automated patching, secure file transfer, and full database migration pipelines — with operation logging, email notifications, and colored terminal output.
+Modular automation toolkit for enterprise system operations built with Bash and Python. Handles backup management, Oracle database administration (Data Pump export/import), disk monitoring with threshold-based alerting, automated patching, secure file transfer, and full database migration pipelines, with operation logging, email notifications, and colored terminal output.
 
 ## Features
 
-- **File & Directory Backup** — Timestamped backups with pre/post disk utilization checks
-- **Oracle Database Backup** — Automated Data Pump exports with parameter file generation and archive compression
-- **Database Import** — Local and remote (cloud) import with schema remapping and validation
-- **Database Migration** — End-to-end pipeline: backup → transfer → extract → import across environments
-- **Disk Monitoring** — Threshold-based disk utilization checks with email alerting (supports automated continuous monitoring via the Python driver)
-- **Automated Patching** — Time-window-based patch deployment (daytime/nighttime schedules) with local and remote SSH execution
-- **Secure Copy** — SCP-based file transfer to remote servers with connection validation and directory provisioning
-- **Operation Logging** — All operations tracked in an Oracle database with unique operation IDs, timestamps, and status updates (PROCESSING → COMPLETE/FAILED)
-- **Email Notifications** — Success/failure alerts sent to administrators with log file contents
-- **Interactive Help** — Guided prompts when incorrect arguments are provided
+- **File & Directory Backup**: Timestamped backups with pre/post disk utilization checks
+- **Oracle Database Backup**: Automated Data Pump exports with parameter file generation and archive compression
+- **Database Import**: Local and remote (cloud) import with schema remapping and validation
+- **Database Migration**: End-to-end pipeline: backup → transfer → extract → import across environments
+- **Disk Monitoring**: Threshold-based disk utilization checks with email alerting (supports automated continuous monitoring via the Python driver)
+- **Automated Patching**: Ansible playbook with day and night patch windows, plus a Python command for servers without Ansible
+- **Secure Copy**: SCP-based file transfer to remote servers with connection validation and directory provisioning
+- **Operation Logging**: Backups, imports, disk checks and Python patching recorded in an Oracle table with unique IDs, timestamps and status (PROCESSING, then COMPLETE or FAILED)
+- **Email Notifications**: Success/failure alerts sent to administrators with log file contents
+- **Interactive Help**: Guided prompts when incorrect arguments are provided
 
 ## Architecture
 
-```
-                        ┌──────────────────────┐
-                        │   Control Scripts     │
-                        │  (Bash / Python CLI)  │
-                        └──────────┬───────────┘
-                                   │
-              ┌────────────────────┼────────────────────┐
-              │                    │                     │
-     ┌────────▼────────┐ ┌────────▼────────┐  ┌────────▼────────┐
-     │  Bash Modules   │ │ Python Modules  │  │  Notifications  │
-     │  (ops_control)  │ │ (stack_modules) │  │  (Email/Slack)  │
-     └────────┬────────┘ └────────┬────────┘  └────────┬────────┘
-              │                    │                     │
-    ┌─────────┼─────────┐         │                     │
-    │         │         │         │                     │
-┌───▼──┐ ┌───▼──┐ ┌────▼───┐ ┌──▼───┐          ┌──────▼──────┐
-│Backup│ │ Disk │ │Secure  │ │Oracle│          │   mailx /   │
-│(cp)  │ │(df)  │ │Copy    │ │Data  │          │   SMTP      │
-│      │ │      │ │(scp)   │ │Pump  │          │             │
-└──────┘ └──────┘ └────────┘ └──┬───┘          └─────────────┘
-                                │
-                    ┌───────────┼───────────┐
-                    │           │           │
-               ┌────▼───┐ ┌────▼───┐ ┌─────▼────┐
-               │ Export  │ │ Import │ │Migration │
-               │ (expdp) │ │(impdp) │ │(Full E2E)│
-               └─────────┘ └────────┘ └──────────┘
+```mermaid
+flowchart TD
+    User([Operator or cron])
+
+    User --> Bash["ops_control.sh<br/>(Bash)"]
+    User --> Driver["control_script_driver.py<br/>(Python)"]
+    User --> Ansible["ansible/patch.yml<br/>(Ansible)"]
+    Driver --> Modules["stack_modules.py"]
+
+    Bash --> B1["Backup<br/>Database backup<br/>Database migration<br/>Secure copy<br/>Disk check"]
+    Modules --> P1["Backup<br/>Database backup<br/>Database import<br/>Compress and uncompress<br/>Disk monitoring<br/>Patching"]
+    Ansible --> A1["Patching<br/>(recommended)"]
+
+    B1 --> Oracle[("Oracle database<br/>Data Pump and<br/>operations log")]
+    P1 --> Oracle
+    B1 --> Remote["Remote servers<br/>(SSH and SCP)"]
+    P1 --> Remote
+    A1 --> Remote
+    B1 --> Email["Email alerts<br/>(mailx or SMTP)"]
+    P1 --> Email
 ```
 
 ## Project Structure
@@ -55,6 +48,10 @@ enterprise-ops-toolkit/
 ├── ops_control.sh                  # Bash control script (main entry point)
 ├── control_script_driver.py        # Python CLI driver
 ├── stack_modules.py                # Python module library
+├── ansible/                        # Patching playbook, inventories and settings
+├── tests/                          # Automated tests for both scripts
+├── requirements.txt                # Python packages the scripts need
+├── requirements-dev.txt            # The same, plus pytest
 ├── .env.example                    # Environment variable template
 ├── .gitignore                      # Excludes secrets, logs, dumps
 └── README.md
@@ -126,14 +123,14 @@ python control_script_driver.py patching "SERVER1,PATCH_A,SERVER2,PATCH_B" OPERA
 
 ## Operation Logging
 
-All operations are tracked in an Oracle database table with full lifecycle status:
+Operations are recorded in an Oracle database table, from start to finish:
 
-| OP_ID | OP_TYPE         | START_TIME          | END_TIME            | STATUS     |
-|-------|-----------------|---------------------|---------------------|------------|
-| 48271 | BACKUP          | 2025-03-15 09:00:01 | 2025-03-15 09:05:32 | COMPLETE   |
-| 63892 | DATABASE_BACKUP | 2025-03-15 10:15:00 | 2025-03-15 10:22:18 | COMPLETE   |
-| 91034 | DATABASE_IMPORT | 2025-03-15 11:30:00 | -                   | PROCESSING |
-| 22156 | PATCHING        | 2025-03-15 14:00:00 | 2025-03-15 14:01:45 | FAILED     |
+| OP_ID | OP_TYPE | START_TIME | END_TIME | STATUS |
+|-------|---------|------------|----------|--------|
+| 1797901519355405 | BACKUP | 2025-03-15 09:00:01 | 2025-03-15 09:05:32 | COMPLETE |
+| 1797906019201377 | DATABASE_BACKUP | 2025-03-15 10:15:00 | 2025-03-15 10:22:18 | COMPLETE |
+| 1797910519447102 | DATABASE_IMPORT | 2025-03-15 11:30:00 | - | PROCESSING |
+| 1797919519883450 | PATCHING | 2025-03-15 14:00:00 | 2025-03-15 14:01:45 | FAILED |
 
 ## Automated Disk Monitoring
 
@@ -159,19 +156,52 @@ python control_script_driver.py Auto_Disk_Monitoring
 
 ## Patching
 
-Time-window-based patch deployment with support for local and remote (SSH) execution:
+There are two ways to patch servers. **Ansible is recommended.** The Python command is there for machines where Ansible can't be installed.
 
-| Patch Type | Time Window         | Execution Method |
-|------------|---------------------|------------------|
-| PATCH_A    | 7:00 AM – 7:00 PM  | Local (yum)      |
-| PATCH_B    | 7:00 PM – 7:00 AM  | Remote (SSH)     |
+### With Ansible
 
 ```bash
-# Apply patches to multiple servers
-python control_script_driver.py patching "webserver01,PATCH_A,dbserver01,PATCH_B" OPERATOR
+pip install ansible
+cp ansible/inventory.example.ini ansible/inventory.ini
+# Edit inventory.ini and list your servers
+
+# See what would change, without changing anything
+ansible-playbook -i ansible/inventory.ini ansible/patch.yml --limit day --check
+
+# Patch the daytime servers
+ansible-playbook -i ansible/inventory.ini ansible/patch.yml --limit day
 ```
 
-## Prerequisites
+| Group | Patch window | Settings |
+|-------|--------------|----------|
+| `day` | 7:00 to 19:00 | `ansible/group_vars/day.yml` |
+| `night` | 19:00 to 7:00 | `ansible/group_vars/night.yml` |
+
+- **Choose packages:** list them in the group's settings file, with a version if you need an exact one, such as `nano-5.6.1`.
+- **Add a server:** add its name to a group in `inventory.ini`.
+- **Safety:** servers are patched one at a time, and the run stops at the first failure. Outside the patch window it refuses to run, unless you add `-e ignore_window=true`.
+
+To run it on a schedule, use cron. This patches the night group every Tuesday at 22:00:
+
+```bash
+0 22 * * 2 cd /opt/scripts && ansible-playbook -i ansible/inventory.ini ansible/patch.yml --limit night
+```
+
+To try it without real servers, start two containers and use `ansible/practice.ini`:
+
+```bash
+docker run -d --name web01 rockylinux/rockylinux:9 sleep infinity
+docker run -d --name db02 rockylinux/rockylinux:9 sleep infinity
+ansible-playbook -i ansible/practice.ini ansible/patch.yml --limit day --check
+```
+
+### With Python
+
+Connects over SSH to each named server. `PATCH_A` runs from 7:00 to 19:00 and `PATCH_B` from 19:00 to 7:00. Servers outside their window are skipped.
+
+```bash
+python control_script_driver.py patching "webserver01,PATCH_A,dbserver01,PATCH_B" OPERATOR
+```
 
 ## Testing
 
@@ -184,15 +214,18 @@ python -m pytest -v
 
 The Bash script is tested the same way. Those tests need Bash 4.4 or newer, so they are skipped on a Mac unless a newer Bash is installed (`brew install bash`).
 
+## Prerequisites
+
 - **OS:** Linux (RHEL/CentOS/Oracle Linux)
 - **Database:** Oracle 12c+ with Data Pump utilities (expdp/impdp)
 - **Python:** 3.12+ (packages are listed in `requirements.txt`)
+- **Ansible:** only for patching with the playbook
 - **Tools:** `mailx`, `scp`, `ssh`, `sqlplus`, `tar`, `gzip`, `df`
 - **Permissions:** Oracle DBA privileges, SSH key access for remote operations
 
 ## Security
 
-- No hardcoded credentials — all secrets loaded via environment variables or external config
+- No hardcoded credentials: all secrets loaded via environment variables or external config
 - PEM key permissions enforced (`chmod 400`)
 - SSH connection validation before file transfers
 - The Bash script logs in with operating system authentication (`/ as sysdba`), so it stores no database password. For production, use an Oracle wallet with a limited backup account
@@ -200,12 +233,12 @@ The Bash script is tested the same way. Those tests need Bash 4.4 or newer, so t
 
 ## Tech Stack
 
-| Category       | Tools                                                |
-|----------------|------------------------------------------------------|
-| Languages      | Bash, Python                                         |
-| Database       | Oracle (Data Pump, SQL*Plus)                         |
-| Monitoring     | Disk utilization (df), threshold-based alerting       |
-| Automation     | Cron, continuous monitoring loops, patching pipelines |
-| File Transfer  | SCP, SSH                                             |
-| Notifications  | mailx (Bash), smtplib (Python)                       |
-| Logging        | Oracle DB operation tracking, file-based logging      |
+| Category | Tools |
+|----------|-------|
+| Languages | Bash, Python, YAML |
+| Database | Oracle (Data Pump, SQL*Plus) |
+| Monitoring | Disk utilization (df), threshold-based alerting |
+| Automation | Ansible, cron, continuous monitoring loops |
+| File Transfer | SCP, SSH |
+| Notifications | mailx (Bash), smtplib (Python) |
+| Logging | Oracle DB operation tracking, file-based logging |

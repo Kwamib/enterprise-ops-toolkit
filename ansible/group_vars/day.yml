@@ -1,0 +1,8 @@
+
+# Hours when these servers may be patched (24-hour clock)
+patch_window_start: 7
+patch_window_end: 19
+
+# Packages to install on the daytime servers
+patch_packages:
+  - nano-5.6.1
