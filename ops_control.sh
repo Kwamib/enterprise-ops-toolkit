@@ -15,6 +15,18 @@
 # ---------------------------------------------------------
 # Configuration - Set these via environment variables or .env
 # ---------------------------------------------------------
+
+# Read .env from the script's folder. Settings already in the environment win.
+ENV_FILE="$(dirname "${BASH_SOURCE[0]}")/.env"
+if [[ -f "${ENV_FILE}" ]]; then
+	while IFS='=' read -r KEY VALUE || [[ -n "${KEY}" ]]; do
+		[[ "${KEY}" =~ ^[A-Z_]+$ ]] || continue
+		VALUE="${VALUE%\"}"
+		VALUE="${VALUE#\"}"
+		[[ -n "${!KEY+set}" ]] || export "${KEY}=${VALUE}"
+	done < "${ENV_FILE}"
+fi
+
 SCRIPTS="${SCRIPTS_DIR:-/opt/scripts}"
 DB_NAME="${DB_NAME:-MYDB}"
 AVAIL=$(ps -ef | grep pmon | grep "${DB_NAME}" | awk '{print $8}' | cut -d "_" -f 3)
