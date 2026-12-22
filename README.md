@@ -182,7 +182,7 @@ pip install -r requirements-dev.txt
 python -m pytest -v
 ```
 
-The Bash script has no automated tests yet.
+The Bash script is tested the same way. Those tests need Bash 4.4 or newer, so they are skipped on a Mac unless a newer Bash is installed (`brew install bash`).
 
 - **OS:** Linux (RHEL/CentOS/Oracle Linux)
 - **Database:** Oracle 12c+ with Data Pump utilities (expdp/impdp)

@@ -119,6 +119,19 @@ email() {
 	echo "${BODY}" | mailx -s "${SUBJECT}" "${MAIL}"
 }
 
+# for failures the database can't record because it is down: write to
+#file and email them instead.
+
+report_failure() {
+	print_red "\n[ERROR] $1\n"
+	echo "$(date "+%Y-%m-%d %H:%M:%S") $1" >> "${SCRIPT_HOME}/failures.log"
+
+	SUBJECT="[ALERT] $1"
+	BODY="$1"
+	email
+}
+
+
 # ---------------------------------------------------------
 # Disk Utilization Monitoring
 # ---------------------------------------------------------
@@ -351,8 +364,7 @@ database_backup() {
 	AVAIL=$(ps -ef | grep pmon | grep "${DB_NAME}" | awk '{print $8}' | cut -d "_" -f 3)
 
 	if [[ "${AVAIL}" != "${DB_NAME}" ]]; then
-		print_red "\n[ERROR] Database ${DB_NAME} is not running.\n"
-		database_logging "$OP_ID" "$OP_TYPE" "FAILED"
+		report_failure "Backup of ${SCHEMA} by ${RUNNER} failed: database ${DB_NAME} is not running."
 		return 1
 	fi
 
@@ -371,8 +383,7 @@ EXIT;
 EOF
 
 	if ! grep -q "OPEN" "${STATUS_LOG}"; then
-		print_red "\n[ERROR] The ${AVAIL} instance is not OPEN!"
-		database_logging "$OP_ID" "$OP_TYPE" "FAILED"
+		report_failure "Backup of ${SCHEMA} by ${RUNNER} failed: database ${DB_NAME} is not open."
 		return 1
 	fi
 
