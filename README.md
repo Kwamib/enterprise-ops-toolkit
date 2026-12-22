@@ -11,7 +11,7 @@ Modular automation toolkit for enterprise system operations built with Bash and 
 - **Database Import** — Local and remote (cloud) import with schema remapping and validation
 - **Database Migration** — End-to-end pipeline: backup → transfer → extract → import across environments
 - **Disk Monitoring** — Threshold-based disk utilization checks with email alerting (supports automated continuous monitoring via the Python driver)
-- **Automated Patching** — Time-window-based patch deployment (daytime/nighttime schedules) with local and remote SSH execution
+- **Automated Patching** — Time-window-based patch deployment (daytime/nighttime schedules) over SSH to each named server
 - **Secure Copy** — SCP-based file transfer to remote servers with connection validation and directory provisioning
 - **Operation Logging** — All operations tracked in an Oracle database with unique operation IDs, timestamps, and status updates (PROCESSING → COMPLETE/FAILED)
 - **Email Notifications** — Success/failure alerts sent to administrators with log file contents
@@ -19,33 +19,23 @@ Modular automation toolkit for enterprise system operations built with Bash and 
 
 ## Architecture
 
-```
-                        ┌──────────────────────┐
-                        │   Control Scripts     │
-                        │  (Bash / Python CLI)  │
-                        └──────────┬───────────┘
-                                   │
-              ┌────────────────────┼────────────────────┐
-              │                    │                     │
-     ┌────────▼────────┐ ┌────────▼────────┐  ┌────────▼────────┐
-     │  Bash Modules   │ │ Python Modules  │  │  Notifications  │
-     │  (ops_control)  │ │ (stack_modules) │  │  (Email/Slack)  │
-     └────────┬────────┘ └────────┬────────┘  └────────┬────────┘
-              │                    │                     │
-    ┌─────────┼─────────┐         │                     │
-    │         │         │         │                     │
-┌───▼──┐ ┌───▼──┐ ┌────▼───┐ ┌──▼───┐          ┌──────▼──────┐
-│Backup│ │ Disk │ │Secure  │ │Oracle│          │   mailx /   │
-│(cp)  │ │(df)  │ │Copy    │ │Data  │          │   SMTP      │
-│      │ │      │ │(scp)   │ │Pump  │          │             │
-└──────┘ └──────┘ └────────┘ └──┬───┘          └─────────────┘
-                                │
-                    ┌───────────┼───────────┐
-                    │           │           │
-               ┌────▼───┐ ┌────▼───┐ ┌─────▼────┐
-               │ Export  │ │ Import │ │Migration │
-               │ (expdp) │ │(impdp) │ │(Full E2E)│
-               └─────────┘ └────────┘ └──────────┘
+```mermaid
+flowchart TD
+    User([Operator or cron])
+
+    User --> Bash["ops_control.sh<br/>(Bash)"]
+    User --> Driver["control_script_driver.py<br/>(Python)"]
+    Driver --> Modules["stack_modules.py"]
+
+    Bash --> B1["Backup<br/>Database backup<br/>Database migration<br/>Secure copy<br/>Disk check"]
+    Modules --> P1["Backup<br/>Database backup<br/>Database import<br/>Compress and uncompress<br/>Disk monitoring<br/>Patching"]
+
+    B1 --> Oracle[("Oracle database<br/>Data Pump and<br/>operations log")]
+    P1 --> Oracle
+    B1 --> Remote["Remote servers<br/>(SSH and SCP)"]
+    P1 --> Remote
+    B1 --> Email["Email alerts<br/>(mailx or SMTP)"]
+    P1 --> Email
 ```
 
 ## Project Structure
@@ -159,11 +149,11 @@ python control_script_driver.py Auto_Disk_Monitoring
 
 ## Patching
 
-Time-window-based patch deployment with support for local and remote (SSH) execution:
+Time-window-based patch deployment over SSH to each named server:
 
 | Patch Type | Time Window         | Execution Method |
 |------------|---------------------|------------------|
-| PATCH_A    | 7:00 AM – 7:00 PM  | Local (yum)      |
+| PATCH_A    | 7:00 AM – 7:00 PM  | Remote (SSH)     |
 | PATCH_B    | 7:00 PM – 7:00 AM  | Remote (SSH)     |
 
 ```bash
