@@ -546,6 +546,9 @@ def database_import(**kwargs):
 		RUNNER = kwargs.get("RUNNER")
 		DB_NAME = kwargs.get("DB_NAME")
 		DIRECTORY = kwargs.get("DIRECTORY")
+		OP_TYPE = kwargs.get("OP_TYPE", "DATABASE IMPORT")
+		OP_ID = log_operation(OP_TYPE=OP_TYPE, STATUS="PROCESSING")
+		failed = []
 
 		logging_func(logger=logger, log_str="Searching for latest dump files for {}.\n".format(RUNNER), lt="INFO")
 
@@ -586,6 +589,7 @@ def database_import(**kwargs):
 				logging_func(logger=logger, log_str="Extracted Schema Name: {}\n".format(SCHEMA), lt="SUCCESS")
 			else:
 				logging_func(logger=logger, log_str="Could not extract schema name from dump file: '{}'\n".format(dump_filename), lt="ERROR")
+				failed.append(dump_filename)
 				continue
 
 			# Generate import parameter file
@@ -615,7 +619,7 @@ def database_import(**kwargs):
 			impdp_command = "impdp parfile={}".format(PARFILE)
 
 			logging_func(logger=logger, log_str="Running command: {}\n".format(impdp_command), lt="INFO")
-			result = subprocess.run(impdp_command, shell=True, check=True)
+			result = subprocess.run(impdp_command, shell=True)
 
 			# Wait for log file to be created
 			timeout = 60
@@ -626,12 +630,12 @@ def database_import(**kwargs):
 				time.sleep(5)
 				elapsed_time += 5
 
-				if os.path.exists(LOGFILE_PATH):
-					with open(LOGFILE_PATH, "r") as log_file:
-						log_contents = log_file.read()
-					logging_func(logger=logger, log_str="Log file found and read successfully!\n", lt="INFO")
-				else:
-					logging_func(logger=logger, log_str="Log file not found after {} seconds: {}\n".format(timeout, LOGFILE_PATH), lt="ERROR")
+			if os.path.exists(LOGFILE_PATH):
+				with open(LOGFILE_PATH, "r") as log_file:
+					log_contents = log_file.read()
+				logging_func(logger=logger, log_str="Log file found and read successfully!\n", lt="INFO")
+			else:
+				logging_func(logger=logger, log_str="Log file not found after {} seconds: {}\n".format(timeout, LOGFILE_PATH), lt="ERROR")
 
 			if result.returncode == 0:
 				logging_func(logger=logger, log_str="Database import completed successfully for schema: {}\n".format(SCHEMA), lt="INFO")
@@ -643,7 +647,7 @@ def database_import(**kwargs):
 				logging_func(logger=logger, log_str="Sending success notification to admin...\n", lt="INFO")
 				stack_emails(logger=logger, TO_EMAIL=TO_EMAIL, SUBJECT=SUBJECT, BODY=BODY)
 			else:
-				logging_func(logger=logger, log_str="Database import failed: {}\n".format(result.stderr), lt="ERROR")
+				logging_func(logger=logger, log_str="Database import failed for schema: {}\n".format(SCHEMA), lt="ERROR")
 
 				SUBJECT = "[FAILED] Database import failed for SCHEMA: {}".format(SCHEMA)
 				BODY = "\nDatabase import failed.\n\nError details in the attached log file."
@@ -652,19 +656,28 @@ def database_import(**kwargs):
 				logging_func(logger=logger, log_str="Sending failure notification to admin.\n", lt="INFO")
 				stack_emails(logger=logger, TO_EMAIL=TO_EMAIL, SUBJECT=SUBJECT, BODY=BODY)
 
-			logging_func(logger=logger, log_str="Database import completed for schema: {}\n".format(SCHEMA), lt="SUCCESS")
+				failed.append(SCHEMA)
 
+
+		if failed:
+			logger.error("Database import failed for: {}\n".format(", ".join(failed)))
+			log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+			return False
+
+		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="COMPLETE")
 		return True
 
 	except FileNotFoundError as e:
 		logger.error("File not found: {}\n".format(str(e)))
-	except ValueError as e:
-		logger.error("Schema extraction failed: {}\n".format(str(e)))
-	except subprocess.CalledProcessError as e:
-		logger.error("Database import failed due to a subprocess error: {}\n".format(str(e)))
+		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+		return False
 	except Exception as e:
 		logger.error("Database import encountered an issue: {}\n".format(str(e)))
+		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+		return False
 
+
+			
 
 # =============================================================================
 # PATCHING
