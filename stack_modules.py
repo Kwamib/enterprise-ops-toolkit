@@ -565,32 +565,20 @@ def database_import(**kwargs):
 
 		logging_func(logger=logger, log_str="Archive extracted: '{}'\n".format(extracted_dir), lt="SUCCESS")
 
-		# Find all dump files in extracted directory
-		dump_files = sorted(glob.glob(os.path.join(extracted_dir, "*.dmp")))
+
+		# Only this runner's dump files inside this archive, not everything in the folder
+		with tarfile.open(latest_archive, "r:gz") as tar:
+			dump_files = [name for name in tar.getnames() if name.endswith(".dmp") and "_dump_{}_".format(RUNNER) in name]
 
 		if not dump_files:
-			raise FileNotFoundError("[ERROR] No valid dump files found in '{}'.\n".format(extracted_dir))
+			raise FileNotFoundError("[ERROR] No dump files for '{}' found in '{}'.\n".format(RUNNER, latest_archive))
 
-		# Filter dump files belonging to the RUNNER
-		runner_dump_files = [dump for dump in dump_files if RUNNER.upper() in os.path.basename(dump)]
+		logging_func(logger=logger, log_str="Dump files to import: {}\n".format(dump_files), lt="INFO")
 
-		if runner_dump_files:
-			logging_func(logger=logger, log_str="Found dump files for '{}':\n".format(RUNNER), lt="SUCCESS")
-			for dump in runner_dump_files:
-				print(dump)
-		else:
-			logging_func(logger=logger, log_str="No dump files found for the runner '{}'.\n".format(RUNNER), lt="ERROR")
+			# loop through dump files and run import 
+		for dump_filename in dump_files:
 
-		logging_func(logger=logger, log_str="Found {} dump files for {}: \n{}\n".format(len(runner_dump_files), RUNNER, runner_dump_files), lt="SUCCESS")
-
-		# Loop through dump files and run import
-		for dump_file in runner_dump_files:
-			dump_filename = os.path.basename(dump_file)
-
-			if RUNNER.upper() not in dump_filename:
-				continue
-
-			# Extract schema name using RegEx
+				# Extract schema name using RegEx
 			match = re.search(r"expdp_(.*?)_dump_", dump_filename)
 
 			if match:
@@ -604,13 +592,12 @@ def database_import(**kwargs):
 			TS = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
 
 			LOGFILE = "impdp_{}_{}_{}.log".format(SCHEMA, RUNNER, TS)
-			LOGFILE_PATH = os.path.join(BASE_DIR, LOGFILE)
+			LOGFILE_PATH = os.path.join(extracted_dir, LOGFILE)
 
 			log_contents = "[INFO] Log file has not been generated yet."
 
 			PARFILE = "{}/impdp_{}_{}_{}.par".format(PAR_FILE_PATH, SCHEMA, RUNNER, TS)
 			SCHEMA_RUNNER_NEW = "{}_{}_NEW".format(SCHEMA, RUNNER)
-			DIRECTORY = "DATA_PUMP_DIR"
 
 			with open(PARFILE, "w") as parfile:
 				parfile.write("USERID='/ as sysdba'\n")
