@@ -1,5 +1,7 @@
 # Enterprise Operations Toolkit
 
+[![Tests](https://github.com/Kwamib/enterprise-ops-toolkit/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Kwamib/enterprise-ops-toolkit/actions/workflows/tests.yml)
+
 Modular automation toolkit for enterprise system operations built with Bash and Python. Handles backup management, Oracle database administration (Data Pump export/import), disk monitoring with threshold-based alerting, automated patching, secure file transfer, and full database migration pipelines — with operation logging, email notifications, and colored terminal output.
 
 ## Features
@@ -169,6 +171,17 @@ python control_script_driver.py patching "webserver01,PATCH_A,dbserver01,PATCH_B
 ```
 
 ## Prerequisites
+
+## Testing
+
+The Python modules are tested with pytest. Oracle, SSH and the clock are faked, so the tests need no database or servers. GitHub Actions runs them on every pull request.
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -v
+```
+
+The Bash script has no automated tests yet.
 
 - **OS:** Linux (RHEL/CentOS/Oracle Linux)
 - **Database:** Oracle 12c+ with Data Pump utilities (expdp/impdp)
