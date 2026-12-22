@@ -64,6 +64,12 @@ new_op_id() {
 # ---------------------------------------------------------
 # Help / Usage Functions
 # ---------------------------------------------------------
+
+# The mount point of that holds a path. 
+mount_of() {
+	df -P "$1" 2>/dev/null | awk 'NR == 2 {print $NF}'
+}
+
 display_help_bk() {
 	print_cyan "\nFor BACKUP ACTION"
 	print_cyan "\nUsage: $0 <ACTION> <SOURCE> <RUNNER> <DESTINATION>\n"
@@ -148,7 +154,10 @@ backup() {
 	local RUNNER="${2:?runner required}"
 	local DESTINATION="${3:?destination required}"
 
-	local MOUNT_POINT="/backup"
+	mkdir -p "${DESTINATION}" || return 1
+
+	local MOUNT_POINT
+	MOUNT_POINT=$(mount_of "${DESTINATION}")
 	local OP_ID
 	OP_ID=$(new_op_id)
 	local OP_TYPE="BACKUP"
@@ -305,7 +314,8 @@ database_backup() {
 	local DESTINATION="${3:?destination required}"
 	mkdir -p "${DESTINATION}" || return 1
 
-	local MOUNT_POINT="/backup"
+	local MOUNT_POINT
+	MOUNT_POINT=$(mount_of "${LOG_DIR}")
 	local OP_ID
 	OP_ID=$(new_op_id)
 	local OP_TYPE="DATABASE_BACKUP"
