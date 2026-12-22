@@ -139,6 +139,12 @@ def test_database_backup_rejects_unsafe_names(ops, schema, runner):
     assert ops.run("database_backup", schema, runner, ops.folder / "out") == 1
     assert ops.recorded("exported") == []
 
+def test_backup_name_includes_the_schema(ops):
+    out = ops.folder / "out"
+
+    assert ops.run("database_backup", "HR SALES", "ME", out) == 0
+    assert len(list(out.glob("expdp_backup_HR_ME_*.tar.gz"))) == 1
+    assert len(list(out.glob("expdp_backup_SALES_ME_*.tar.gz"))) == 1
 
 def test_local_migration(ops):
     assert ops.run("database_migration", "LOCAL", "ME", "HR", ops.folder / "out") == 0
