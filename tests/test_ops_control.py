@@ -20,6 +20,7 @@ FAKES = {
     "sqlplus": """sql=$(cat)
 case "$sql" in
     *'v$instance'*) echo OPEN ;;
+    *COUNT*) echo 0 ;;
     *) grep -oE "PROCESSING|COMPLETE|FAILED" <<< "$sql" >> "$T/statuses" ;;
 esac""",
     # Reads the email and throws it away
@@ -33,18 +34,34 @@ echo "$schema" >> "$T/exported"
 [[ $schema == BAD ]] && exit 1
 echo dump > "$T/logs/$(grep ^dumpfile= "$par" | cut -d= -f2)"
 echo "successfully completed" """,
+    # Records what was imported, but fails for a schema called NOIMPORT
+    "impdp": """par=${1#parfile=}
+schema=$(grep ^SCHEMAS= "$par" | cut -d= -f2)
+echo "$schema" >> "$T/imported"
+result="successfully completed"
+[[ $schema == NOIMPORT ]] && result="ORA-31626: job does not exist"
+echo "$result" | tee "$T/remote/$(grep ^LOGFILE= "$par" | cut -d= -f2)" """,
+    # Runs the "remote" command on this machine
+    "ssh": """while [[ $1 != *@* ]]; do shift; done
+shift
+bash -c "$*" """,
+    # Copies the file into the "cloud server" folder
+    "scp": 'cp "${@: -2:1}" "$T/remote/"',
+    # Sets up Oracle on the cloud server. Nothing to do here
+    "oraenv": ":",
 }
 
 
 @pytest.fixture
 def ops(tmp_path):
-    for folder in ("bin", "logs", "work", "scripts"):
+    for folder in ("bin", "logs", "remote", "work", "scripts"):
         (tmp_path / folder).mkdir()
     for name, body in FAKES.items():
         fake = tmp_path / "bin" / name
         fake.write_text("#!/usr/bin/env bash\n" + body + "\n")
         fake.chmod(0o755)
     (tmp_path / "scripts" / "oracle_env_MYDB.sh").write_text("")
+    (tmp_path / "key.pem").write_text("")
 
     env = {
         **os.environ,
@@ -56,6 +73,9 @@ def ops(tmp_path):
         "LOG_DIR": str(tmp_path / "logs"),
         "DISK_THRESHOLD": "80",
         "ALERT_EMAIL": "a@b.c",
+        "REMOTE_HOST": "cloud",
+        "REMOTE_IMPORT_DIR": str(tmp_path / "remote"),
+        "PEM_FILE_PATH": str(tmp_path / "key.pem"),
     }
 
     def run(*args):
@@ -115,3 +135,21 @@ def test_failed_export_is_recorded(ops):
 def test_database_backup_rejects_unsafe_names(ops, schema, runner):
     assert ops.run("database_backup", schema, runner, ops.folder / "out") == 1
     assert ops.recorded("exported") == []
+
+
+def test_local_migration(ops):
+    assert ops.run("database_migration", "LOCAL", "ME", "HR", ops.folder / "out") == 0
+    assert ops.recorded("imported") == ["HR"]
+
+
+@pytest.mark.parametrize("schema", ["HR", "APP_DATA", "OPS_APP_DATA"])
+def test_cloud_migration_imports_only_the_new_dump(ops, schema):
+    (ops.folder / "remote" / "expdp_OLD_ME_20200101000000.dmp").write_text("old")
+
+    assert ops.run("database_migration", "CLOUD", "ME", schema, ops.folder / "out") == 0
+    assert ops.recorded("imported") == [schema]
+
+
+def test_failed_cloud_import_is_recorded(ops):
+    assert ops.run("database_migration", "CLOUD", "ME", "NOIMPORT", ops.folder / "out") == 1
+    assert ops.recorded("statuses")[-1] == "FAILED"
