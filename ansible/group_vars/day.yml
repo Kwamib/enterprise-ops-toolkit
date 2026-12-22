@@ -5,4 +5,4 @@ patch_window_end: 19
 
 # Packages to install on the daytime servers
 patch_packages:
-  - nano
+  - nano-5.6.1
