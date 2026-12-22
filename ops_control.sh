@@ -816,6 +816,55 @@ database_migration() {
 	return 0
 }
 
+# ---------------------------------------------------------
+# Backup Retention
+# ---------------------------------------------------------
+# Lists backups older than RETENTION_DAYS. It does not delete anything.
+# Always kept: the newest 3 for each schema and runner, and any backup that
+# has a file with the same name plus ".hold" next to it.
+cleanup_backups() {
+	local FOLDER="${1:?folder required}"
+
+	if [[ -z "${RETENTION_DAYS}" ]]; then
+		print_cyan "\n[INFO] RETENTION_DAYS is not set, so every backup is kept.\n"
+		return 0
+	fi
+
+	if ! [[ "${RETENTION_DAYS}" =~ ^[1-9][0-9]{0,4}$ ]]; then
+		print_red "\n[ERROR] RETENTION_DAYS must be a whole number of days, not '${RETENTION_DAYS}'.\n"
+		return 1
+	fi
+
+	if [[ ! -d "${FOLDER}" ]]; then
+		print_red "\n[ERROR] Folder not found: ${FOLDER}\n"
+		return 1
+	fi
+
+	local CUTOFF
+	printf -v CUTOFF '%(%Y%m%d%H%M%S)T' "$(( $(date +%s) - RETENTION_DAYS * 86400 ))"
+
+	local FILES=("${FOLDER}"/expdp_backup_*.tar.gz)
+	local PATTERN='expdp_backup_(.+_.+)_([0-9]{14})\.tar\.gz$'
+	local -A KEPT
+	local i FILE GROUP
+
+	# Names end in the time, so going backwards meets the newest first.
+	for (( i = ${#FILES[@]} - 1; i >= 0; i-- )); do
+		FILE="${FILES[i]}"
+		[[ "${FILE##*/}" =~ ^${PATTERN} ]] || continue
+		GROUP="${BASH_REMATCH[1]}"
+
+		if [[ -e "${FILE}.hold" ]]; then
+			echo "ON HOLD ${FILE}"
+		elif (( ${KEPT[${GROUP}]:-0} < 3 )); then
+			KEPT[${GROUP}]=$(( ${KEPT[${GROUP}]:-0} + 1 ))
+		elif [[ "${BASH_REMATCH[2]}" < "${CUTOFF}" ]]; then
+			echo "WOULD DELETE ${FILE}"
+		fi
+	done
+}
+
+
 # =========================================================
 # MAIN - Case Statement Router
 # =========================================================
@@ -1033,6 +1082,16 @@ DISK_UTILIZATION)
 	# The action's status becomes the script's exit status, for cron and monitoring.
 	disk_utilization "${MOUNT_POINT}"
 	exit $?
+	;;
+
+CLEANUP_BACKUPS)
+	if [[ $# -ne 2 ]]; then
+		print_cyan "\nUsage: $0 cleanup_backups <BACKUP FOLDER>\n"
+		exit 1
+	fi	
+
+	cleanup_backups "$2" || exit 1
+
 	;;
 
 *)

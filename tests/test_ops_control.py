@@ -83,17 +83,19 @@ def ops(tmp_path):
 
     def run(*args):
         """Run the script and return its exit code."""
-        return subprocess.run(
+        result = subprocess.run(
             ["bash", str(SCRIPT), *map(str, args)],
             cwd=tmp_path / "work", env=env, stdin=subprocess.DEVNULL, capture_output=True,
-        ).returncode
+        )
+        (tmp_path / "output").write_bytes(result.stdout)
+        return result.returncode
 
     def recorded(name):
         """The lines the fake commands wrote to a file."""
         path = tmp_path / name
         return path.read_text().split() if path.exists() else []
 
-    return SimpleNamespace(run=run, recorded=recorded, folder=tmp_path)
+    return SimpleNamespace(run=run, recorded=recorded, folder=tmp_path, env=env)
 
 
 def test_file_backup_goes_to_the_destination(ops):
@@ -181,3 +183,27 @@ def test_similar_database_names_are_not_confused(ops, running, code):
     (ops.folder / "bin" / "ps").write_text("\n".join(["#!/usr/bin/env bash"] + lines) + "\n")
 
     assert ops.run("database_backup", "HR", "ME", ops.folder / "out") == code    
+
+
+@pytest.mark.parametrize("days, code, expected", [
+    ("14", 0, ["expdp_backup_HR_ME_20200101000000.tar.gz"]),
+    ("", 0, []),
+    ("abc", 1, []),
+])
+def test_cleanup_preview(ops, days, code, expected):
+    out = ops.folder / "out"
+    out.mkdir()
+    # Five old backups: the newest 3 are kept, and one of the others is on hold
+    names = ["expdp_backup_HR_ME_2020010{}000000.tar.gz".format(day) for day in range(1, 6)]
+    # Four recent backups, and one with the old style of name
+    names += ["expdp_backup_SALES_ME_2099010{}000000.tar.gz".format(day) for day in range(1, 5)]
+    names += ["expdp_backup_ME_20200101000000.tar.gz"]
+    for name in names:
+        (out / name).touch()
+    (out / (names[1] + ".hold")).touch()
+    ops.env["RETENTION_DAYS"] = days
+
+    assert ops.run("cleanup_backups", out) == code
+    lines = (ops.folder / "output").read_text().splitlines()
+    assert [Path(line).name for line in lines if line.startswith("WOULD DELETE")] == expected
+    assert all((out / name).exists() for name in names)
