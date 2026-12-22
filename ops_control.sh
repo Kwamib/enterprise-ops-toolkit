@@ -29,7 +29,6 @@ fi
 
 SCRIPTS="${SCRIPTS_DIR:-/opt/scripts}"
 DB_NAME="${DB_NAME:-MYDB}"
-AVAIL=$(ps -ef | grep pmon | grep "${DB_NAME}" | awk '{print $8}' | cut -d "_" -f 3)
 # Timestamps are YYYYMMDDHHMMSS: sortable, unique to the second, and digits
 # only, because file names built from them are split on "_" later.
 TS=$(date "+%Y%m%d%H%M%S")
@@ -361,7 +360,7 @@ database_backup() {
 	export ORACLE_SID="${DB_NAME}"
 
 	local AVAIL
-	AVAIL=$(ps -ef | grep pmon | grep "${DB_NAME}" | awk '{print $8}' | cut -d "_" -f 3)
+	AVAIL=$(ps -ef | grep "pmon_${DB_NAME}$" | awk '{print $8}' | sed 's/.*pmon_//')
 
 	if [[ "${AVAIL}" != "${DB_NAME}" ]]; then
 		report_failure "Backup of ${SCHEMA} by ${RUNNER} failed: database ${DB_NAME} is not running."
@@ -716,6 +715,9 @@ EOP
 	touch "${LOG_FILE}"
 	impdp parfile="${PARAM_FILE}" | tee -a "${LOG_FILE}"
 	rm -f "${PARAM_FILE}"
+	
+	# The archive still holds these, so the unpacked copies can go.
+	rm -f "${LOG_DIR}/${DUMP_FILE}" "${LOG_DIR}/${DUMP_FILE%.dmp}.log"
 
 	if grep -q "successfully completed" "${LOG_FILE}" && ! grep -q "ORA-" "${LOG_FILE}"; then
 		print_green "\n[SUCCESS] The ${SCHEMA} was imported successfully\n"
