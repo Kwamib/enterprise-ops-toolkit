@@ -64,6 +64,19 @@ new_op_id() {
 # ---------------------------------------------------------
 # Help / Usage Functions
 # ---------------------------------------------------------
+
+# Names end up in file names and SQL, so allow only letters, digits and "_".
+valid_name() {
+	[[ "$2" =~ ^[A-Za-z0-9_]+$ ]] && return 0
+	print_red "\n[ERROR] $1 '$2' is not valid. Use only letters, numbers and underscores.\n"
+	return 1
+}
+
+# The mount point of that holds a path. 
+mount_of() {
+	df -P "$1" 2>/dev/null | awk 'NR == 2 {print $NF}'
+}
+
 display_help_bk() {
 	print_cyan "\nFor BACKUP ACTION"
 	print_cyan "\nUsage: $0 <ACTION> <SOURCE> <RUNNER> <DESTINATION>\n"
@@ -148,7 +161,11 @@ backup() {
 	local RUNNER="${2:?runner required}"
 	local DESTINATION="${3:?destination required}"
 
-	local MOUNT_POINT="/backup"
+	valid_name "Runner" "${RUNNER}" || return 1
+	mkdir -p "${DESTINATION}" || return 1
+
+	local MOUNT_POINT
+	MOUNT_POINT=$(mount_of "${DESTINATION}")
 	local OP_ID
 	OP_ID=$(new_op_id)
 	local OP_TYPE="BACKUP"
@@ -303,8 +320,13 @@ database_backup() {
 	local SCHEMA="${1:?schema required}"
 	local RUNNER="${2:?runner required}"
 	local DESTINATION="${3:?destination required}"
+	valid_name "Runner" "${RUNNER}" || return 1
+	valid_name "Schema" "${SCHEMA}" || return 1
+	mkdir -p "${DESTINATION}" || return 1
 
-	local MOUNT_POINT="/backup"
+
+	local MOUNT_POINT
+	MOUNT_POINT=$(mount_of "${LOG_DIR}")
 	local OP_ID
 	OP_ID=$(new_op_id)
 	local OP_TYPE="DATABASE_BACKUP"
@@ -395,7 +417,7 @@ EOF
 
 	print_green "\n[SUCCESS] The ${SCHEMA} was backed up successfully\n"
 
-	BACKUP_ARCHIVE="${LOG_DIR}/expdp_backup_${RUNNER}_${TS}.tar.gz"
+	BACKUP_ARCHIVE="${DESTINATION}/expdp_backup_${RUNNER}_${TS}.tar.gz"
 
 	print_cyan "\n[INFO] Compressing dump and log files to ${BACKUP_ARCHIVE}...\n"
 
@@ -492,6 +514,7 @@ database_import() {
 	local RUNNER="${2:?runner required}"
 	# SCHEMA is a parameter, not a global left over from the caller's loop.
 	local SCHEMA="${3:-}"
+	local ARCHIVE_DIR="${4:-${LOG_DIR}}"
 
 	local TS
 	TS=$(date "+%Y%m%d%H%M%S")
@@ -508,10 +531,10 @@ database_import() {
 	fi
 
 	local SOURCE
-	SOURCE=$(ls -t "${LOG_DIR}"/expdp_backup_"${RUNNER}"_*.tar.gz 2>/dev/null | head -n 1)
+	SOURCE=$(ls -t "${ARCHIVE_DIR}"/expdp_backup_"${RUNNER}"_*.tar.gz 2>/dev/null | head -n 1)
 
 	if [[ -z "${SOURCE}" ]]; then
-		print_red "\n[ERROR] No backup archive found for ${RUNNER} in ${LOG_DIR}. Import aborted!\n"
+		print_red "\n[ERROR] No backup archive found for ${RUNNER} in ${ARCHIVE_DIR}. Import aborted!\n"
 		return 1
 	fi
 
@@ -758,6 +781,7 @@ database_migration() {
 	local IMPORT_TYPE="${1:?import type required}"
 	local RUNNER="${2:?runner required}"
 	local SCHEMA="${3:-}"
+	local ARCHIVE_DIR="${4:-${LOG_DIR}}"
 
 	print_cyan "\n[INFO] Starting database migration for ${IMPORT_TYPE^^}\n"
 
@@ -767,7 +791,7 @@ database_migration() {
 	fi
 
 	# Uses the call's own status, and passes SCHEMA through.
-	if ! database_import "${IMPORT_TYPE^^}" "${RUNNER^^}" "${SCHEMA}"; then
+	if ! database_import "${IMPORT_TYPE^^}" "${RUNNER^^}" "${SCHEMA}" "${ARCHIVE_DIR}"; then
 		print_red "\n[ERROR] Database Migration failed for SCHEMA: ${SCHEMA}!"
 		return 1
 	fi
@@ -848,7 +872,7 @@ DATABASE_BACKUP)
 	failed=0
 	for SCHEMA in "${SCHEMA_ARRAY[@]}"; do
 		[[ -z "${SCHEMA}" ]] && continue
-		database_backup "${SCHEMA^^}" "${RUNNER^^}" "${DESTINATION^^}" || failed=$((failed + 1))
+		database_backup "${SCHEMA^^}" "${RUNNER^^}" "${DESTINATION}" || failed=$((failed + 1))
 	done
 
 	if [[ ${failed} -gt 0 ]]; then
@@ -904,12 +928,12 @@ DATABASE_MIGRATION)
 	for SCHEMA in "${SCHEMA_ARRAY[@]}"; do
 		[[ -z "${SCHEMA}" ]] && continue
 
-		database_backup "${SCHEMA^^}" "${RUNNER^^}" "${DESTINATION^^}" || {
+		database_backup "${SCHEMA^^}" "${RUNNER^^}" "${DESTINATION}" || {
 			print_red "\n[ERROR] Backup failed for ${SCHEMA}. Migration aborted."
 			exit 1
 		}
 
-		database_migration "${IMPORT_TYPE^^}" "${RUNNER^^}" "${SCHEMA^^}" || {
+		database_migration "${IMPORT_TYPE^^}" "${RUNNER^^}" "${SCHEMA^^}" "${DESTINATION}" || {
 			print_red "\n[ERROR] Migration failed for ${SCHEMA}."
 			exit 1
 		}
