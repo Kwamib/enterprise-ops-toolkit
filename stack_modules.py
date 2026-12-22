@@ -412,15 +412,12 @@ def Disk_Maintenance_Check_On_Prem(**kwargs):
 
 		OP_ID = log_operation(OP_TYPE="DISK CHECK", STATUS="PROCESSING")
 
-		# Get disk usage using df command
-		usage_output = os.popen("df -h | grep ' {}' | awk '{{print $(NF-1)}}'".format(DISK)).read().strip()
+		if not os.path.ismount(DISK):
+			raise ValueError("{} is not a mounted disk".format(DISK))
 
-		if not usage_output:
-			logging_func(logger=logger, log_str="Could not retrieve disk usage for {}. Ensure it exists".format(DISK), lt="INFO")
-			return
-
-		# Extract the percentage from output
-		usage_percentage = int(usage_output.replace("%", ""))
+		# Same calculation as df: used space as a share of used plus available 
+		usage = shutil.disk_usage(DISK)
+		usage_percentage = round(100 * usage.used / (usage.used + usage.free))
 
 		logging_func(logger=logger, log_str="Current Disk Usage on {}: {}% (Threshold: {}%)\n".format(DISK, usage_percentage, THRESHOLD), lt="INFO")
 
@@ -437,15 +434,11 @@ def Disk_Maintenance_Check_On_Prem(**kwargs):
 
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="COMPLETE")
 
-	except OSError as e:
-		print(str(e))
-		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
-	except ValueError:
-		logger.error("Invalid disk usage data format.\n")
-		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+		return True 
 	except Exception as e:
 		logger.error("Disk check failed: {}\n".format(str(e)))
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+		return False
 
 
 # =============================================================================

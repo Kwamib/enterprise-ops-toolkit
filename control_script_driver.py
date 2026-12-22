@@ -136,7 +136,10 @@ if __name__ == "__main__":
 			THRESHOLD = sys.argv[3]
 
 			# Calling Disk Maintenance
-			m.Disk_Maintenance_Check_On_Prem(logger=logger, DISK=MOUNT_POINT, THRESHOLD=THRESHOLD)
+			success = m.Disk_Maintenance_Check_On_Prem(logger=logger, DISK=MOUNT_POINT, THRESHOLD=THRESHOLD)
+
+			if not success:
+				sys.exit(1)
 
 			logger.info("Disk utilization function completed on MOUNT POINT: {}\n".format(MOUNT_POINT))
 
