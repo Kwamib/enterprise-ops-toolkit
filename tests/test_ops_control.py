@@ -207,3 +207,26 @@ def test_cleanup_preview(ops, days, code, expected):
     lines = (ops.folder / "output").read_text().splitlines()
     assert [Path(line).name for line in lines if line.startswith("WOULD DELETE")] == expected
     assert all((out / name).exists() for name in names)
+
+@pytest.mark.parametrize("word, database_up, code, files_left", [
+    ("confirm", True, 0, 4),
+    ("confirm", False, 1, 5),
+    ("yes", True, 1, 5),
+])
+def test_cleanup_deletes_only_with_confirm_and_a_record(ops, word, database_up, code, files_left):
+    out = ops.folder / "out"
+    out.mkdir()
+    names = ["expdp_backup_HR_ME_2020010{}000000.tar.gz".format(day) for day in range(1, 6)]
+    for name in names:
+        (out / name).touch()
+    (out / (names[1] + ".hold")).touch()
+    if not database_up:
+        (ops.folder / "bin" / "sqlplus").write_text("#!/usr/bin/env bash\nexit 1\n")
+    ops.env["RETENTION_DAYS"] = "14"
+
+    assert ops.run("cleanup_backups", out, word) == code
+    assert len(list(out.glob("*.tar.gz"))) == files_left
+    if code == 0:
+        assert not (out / names[0]).exists()
+        assert names[0] in (ops.folder / "scripts" / "deletions.log").read_text()
+        assert ops.recorded("statuses") == ["PROCESSING", "COMPLETE"]
