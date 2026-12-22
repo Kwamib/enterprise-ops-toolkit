@@ -124,6 +124,7 @@ if __name__ == "__main__":
 				logger.success("The Database has been successfully backed up!\n")
 			else:
 				logger.error("Database backup failed. Check logs for more details.\n")
+				sys.exit(1)
 
 	elif ACTION == "Disk_Maintenance_Check_On_Prem":
 		# One-time manual check

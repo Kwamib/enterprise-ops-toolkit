@@ -294,6 +294,7 @@ def database_backup(**kwargs):
 		logging_func(logger=logger, log_str="Backing up the database, please standby......\n", lt="INFO")
 
 		OP_ID = log_operation(OP_TYPE=OP_TYPE, STATUS="PROCESSING")
+		failed = []
 
 		if isinstance(SCHEMAS, str):
 			SCHEMAS = [SCHEMAS]
@@ -321,7 +322,12 @@ def database_backup(**kwargs):
 			expdp_command = "expdp parfile={}".format(PAR_FILE)
 
 			logging_func(logger=logger, log_str="Running command: {}\n".format(expdp_command), lt="INFO")
-			subprocess.run(expdp_command, shell=True, check=True)
+			result = subprocess.run(expdp_command, shell=True)
+
+			if result.returncode !=0:
+				logger.error("Export failed for SCHEMA: {}\n".format(SCHEMA))
+				failed.append(SCHEMA)
+				continue
 
 			# Define dump and log path
 			dump_file = "{}/expdp_{}_dump_{}_{}.dmp".format(BASE_DIR, SCHEMA, RUNNER, TS)
@@ -357,6 +363,8 @@ def database_backup(**kwargs):
 				logging_func(logger=logger, log_str="Removed original dump and log files: {}, {}\n".format(dump_file, dblog), lt="INFO")
 			else:
 				logging_func(logger=logger, log_str="Compression failed! Dump and log files not archived.\n", lt="ERROR")
+				failed.append(SCHEMA)
+				continue
 
 			# Send email notification
 			SUBJECT = "[SUCCESS] Database backup was successful for SCHEMA: {} - [{}]".format(SCHEMA, RUNNER)
@@ -367,6 +375,11 @@ def database_backup(**kwargs):
 			stack_emails(logger=logger, TO_EMAIL=TO_EMAIL, SUBJECT=SUBJECT, BODY=BODY)
 			logging_func(logger=logger, log_str="Notification sent successfully!\n", lt="SUCCESS")
 
+		if failed:
+			logger.error("Database backup failed for: {}\n".format(", ".join(failed)))
+			log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+			return False
+
 		# Log success after all schemas processed
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="COMPLETE")
 		return True
@@ -374,9 +387,11 @@ def database_backup(**kwargs):
 	except ValueError as e:
 		logger.error(str(e))
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+		return False
 	except Exception as e:
 		logger.error("Database backup encountered an issue: {}\n".format(str(e)))
 		log_operation(OP_ID=OP_ID, OP_TYPE=OP_TYPE, STATUS="FAILED")
+		return False 
 
 
 # =============================================================================
