@@ -1,3 +1,8 @@
+
+# Hours when these servers may be patched (24-hour clock)
+patch_window_start: 19
+patch_window_end: 7
+
 # Packages to install on the nighttime servers
 patch_packages:
   - wget
