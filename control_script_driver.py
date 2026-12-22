@@ -94,6 +94,7 @@ if __name__ == "__main__":
 		if len(sys.argv) - 1 != 4:
 			logger.info("You have entered the wrong number for command line arguments.")
 			logger.info("USAGE => python control_script_driver.py backup <SOURCE> <DESTINATION> <RUNNER>\n")
+			sys.exit(1)
 		else:
 			SOURCE = sys.argv[2]
 			DESTINATION = sys.argv[3]
@@ -112,6 +113,7 @@ if __name__ == "__main__":
 		if len(sys.argv) - 1 != 4:
 			logger.info("You have entered the wrong number for command line arguments.\n")
 			logger.info("USAGE => python control_script_driver.py database_backup <SCHEMA1,SCHEMA2> OPERATOR DBNAME")
+			sys.exit(1)
 		else:
 			SCHEMAS = sys.argv[2].upper().split(",")
 			RUNNER = sys.argv[3].upper()
@@ -131,6 +133,7 @@ if __name__ == "__main__":
 		if len(sys.argv) - 1 != 3:
 			logger.info("You have entered the wrong number for command line arguments.\n")
 			logger.info("USAGE => python control_script_driver.py Disk_Maintenance_Check_On_Prem <mount_point> <threshold>")
+			sys.exit(1)
 		else:
 			MOUNT_POINT = sys.argv[2]
 			THRESHOLD = sys.argv[3]
@@ -167,6 +170,7 @@ if __name__ == "__main__":
 		if len(sys.argv) - 1 != 4:
 			logger.info("You have entered the wrong number for command line arguments.\n")
 			logger.info("USAGE => python control_script_driver.py compress <file_path> <runner> <destination>")
+			sys.exit(1)
 		else:
 			FILE_PATH = sys.argv[2]
 			RUNNER = sys.argv[3]
@@ -176,17 +180,19 @@ if __name__ == "__main__":
 			FILES_TO_COMPRESS = [FILE_PATH] if "," not in FILE_PATH else FILE_PATH.split(",")
 
 			# Calling Compression Function
-			archive_file = m.G_Zipp(logger=logger, FILES=FILE_PATH, RUNNER=RUNNER, DESTINATION=DESTINATION)
+			archive_file = m.G_Zipp(logger=logger, FILES=FILES_TO_COMPRESS, RUNNER=RUNNER, DESTINATION=DESTINATION)
 
 			if archive_file:
 				logger.success("{} has been compressed".format(FILE_PATH))
 			else:
 				logger.error("[ERROR] Compression failed!")
+				sys.exit(1)
 
 	elif ACTION == "uncompress":
 		if len(sys.argv) - 1 != 4:
 			logger.info("You have entered the wrong number of command line arguments for uncompression.\n")
 			logger.info("USAGE => python control_script_driver.py uncompress <file_path> <runner> <destination>")
+			sys.exit(1)
 		else:
 			FILE_PATH = sys.argv[2]
 			RUNNER = sys.argv[3]
@@ -205,6 +211,7 @@ if __name__ == "__main__":
 		if len(sys.argv) - 1 != 5:
 			logger.info("You have entered the wrong number of command line arguments for database import.")
 			logger.info("USAGE => python control_script_driver.py database_import <compressed_dumpfile_path> <runner> <db_name> <directory>")
+			sys.exit(1)
 		else:
 			DUMPFILE = sys.argv[2]
 			RUNNER = sys.argv[3].upper()
@@ -224,6 +231,7 @@ if __name__ == "__main__":
 		if len(sys.argv) - 1 != 3:
 			logger.info("You have entered the wrong number of command line arguments for patching.")
 			logger.info("Usage: python control_script_driver.py patching \"SERVER1,PATCH_TYPE1,SERVER2,PATCH_TYPE2,...\" RUNNER")
+			sys.exit(1)
 		else:
 			SERVERS_STR = sys.argv[2]
 			RUNNER = sys.argv[3].upper()
@@ -237,3 +245,4 @@ if __name__ == "__main__":
 	else:
 		logger.error("You selected the incorrect function, Try again\n")
 		usage()
+		sys.exit(1)

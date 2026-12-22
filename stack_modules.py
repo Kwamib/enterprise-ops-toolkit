@@ -372,7 +372,6 @@ def database_backup(**kwargs):
 
 			logging_func(logger=logger, log_str="Sending backup notification to admin\n", lt="INFO")
 			stack_emails(logger=logger, TO_EMAIL=TO_EMAIL, SUBJECT=SUBJECT, BODY=BODY)
-			logging_func(logger=logger, log_str="Notification sent successfully!\n", lt="SUCCESS")
 
 		if failed:
 			logger.error("Database backup failed for: {}\n".format(", ".join(failed)))
@@ -487,7 +486,7 @@ def G_Zipp(**kwargs):
 			return gzipped_file
 
 	except Exception as e:
-		logging.error("Compression failed: {}\n".format(str(e)))
+		logger.error("Compression failed: {}\n".format(str(e)))
 
 
 def G_Unzipp(**kwargs):
